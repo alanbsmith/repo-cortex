@@ -79,6 +79,10 @@ It checks shape and freshness, not truth. A repo with its own docs drift check s
 
 Node 26 and pnpm. `pnpm install`, then `pnpm verify` runs the typecheck, lint, format check, knip, tests and the cortex check. [CLAUDE.md](CLAUDE.md) has the layout and conventions, and [cortex/](cortex/README.md) has the reasons behind them.
 
+## Security
+
+Please report a vulnerability privately, not in a public issue. [SECURITY.md](SECURITY.md) says how.
+
 ## License
 
 MIT
