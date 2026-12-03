@@ -19,6 +19,7 @@ The cortex holds the **why** behind repo-cortex: why it's built this way, why th
 | What's undecided or deferred             | [open-questions.md](open-questions.md)                                                                                                                        |
 | Where things stand right now             | [now.md](now.md)                                                                                                                                              |
 | The project's own jargon                 | [glossary.md](glossary.md)                                                                                                                                    |
+| Why a milestone exists and its lessons   | [milestones/](milestones/)                                                                                                                                    |
 
 ## Reading live status
 
@@ -39,6 +40,7 @@ gh pr list --repo alanbsmith/repo-cortex --state merged --limit 20
 | [open-questions.md](open-questions.md) | Undecided and deferred questions, each with what would reopen it.                                           |
 | [decisions/](decisions/)               | One file per decision: what was chosen, what else was weighed, and why.                                     |
 | [glossary.md](glossary.md)             | The project's jargon.                                                                                       |
+| [milestones/](milestones/)             | One file per active milestone: why it exists, why now, what finishes it, lessons so far.                    |
 
 To see every decision at once, read each one's summary and status instead of opening the files:
 

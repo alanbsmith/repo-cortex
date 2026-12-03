@@ -37,3 +37,4 @@ subagent
 subcommands
 toolset
 zizmor
+[Rr]ulesets?
