@@ -1,0 +1,41 @@
+# The docs use American spelling. Vale's dictionary accepts British spellings too,
+# and Google.Spelling catches only a few, so this rule lists the common ones.
+# It names whole words or stems, not a blanket "-ise" pattern, because American
+# English keeps "-ise" in advise, exercise, otherwise, promise and others.
+extends: existence
+message: "'%s' is British spelling. Use the American spelling."
+level: error
+ignorecase: true
+tokens:
+  # -isation, and -ise verbs (organize, recognize, ...)
+  - '\w+isations?'
+  - '(?:organi|recogni|reali|optimi|prioriti|initiali|normali|seriali|customi|summari|standardi|minimi|maximi|categori|authori|synchroni|utili|visuali|apologi|memori|speciali|generali|finali|critici|emphasi|capitali|moderni|stabili|saniti|tokeni|parameteri|containeri|internationali|locali)s(?:e|es|ed|er|ers|ing)\b'
+  # -yse (analyze, paralyze); "analyses" is left alone, since it's also the plural of analysis
+  - '(?:analys|paralys|catalys)(?:e|ed|ing)\b'
+  # -our (color, behavior, ...)
+  - '(?:colo|behavio|favo|hono|labo|flavo|neighbo|humo|rumo|harbo|endeavo|vapo|armo)ur\w*'
+  # -re (center, ...)
+  - '(?:cent|met|theat|fib|lit|calib)res?\b'
+  # -ce nouns that American English spells with -se
+  - 'defence'
+  - 'offence'
+  - 'licence'
+  - 'pretence'
+  # doubled l before -ed, -ing and -er
+  - '(?:travel|model|label|cancel|signal|level|fuel|total|channel|tunnel)l(?:ed|ing|er|ers)\b'
+  # single words
+  - 'grey'
+  - 'catalogue'
+  - 'programme'
+  - 'judgement'
+  - 'ageing'
+  - 'whilst'
+  - 'amongst'
+  - 'learnt'
+  - 'spelt'
+  - 'fulfil\b'
+  - 'enrol\b'
+  - 'aluminium'
+  - 'cheque'
+  - 'tyre'
+  - 'kerb'

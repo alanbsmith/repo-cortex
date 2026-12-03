@@ -1,0 +1,2 @@
+# Lints and formats the staged files (.lintstagedrc.json). Skip once with `git commit --no-verify`; CI still runs.
+pnpm exec lint-staged

@@ -1,0 +1,66 @@
+{
+  "name": "repo-cortex",
+  "version": "0.1.0",
+  "description": "Give a repository a cortex: a small folder of plain Markdown that holds the why behind a project (decisions, open questions, current focus) so a fresh agent session doesn't need re-briefing.",
+  "type": "module",
+  "license": "MIT",
+  "author": "Alan B Smith",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/alanbsmith/repo-cortex.git"
+  },
+  "bugs": {
+    "url": "https://github.com/alanbsmith/repo-cortex/issues"
+  },
+  "keywords": [
+    "agents",
+    "claude",
+    "context",
+    "decisions",
+    "adr",
+    "project-memory"
+  ],
+  "packageManager": "pnpm@12.21.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "bin": {
+    "repo-cortex": "bin/repo-cortex.js"
+  },
+  "files": [
+    "bin",
+    "dist",
+    "templates",
+    "skills",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "prepare": "husky",
+    "cortex": "node bin/repo-cortex.js",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "prepack": "pnpm build",
+    "typecheck": "tsc",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "lint": "oxlint --deny-warnings",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "knip": "knip",
+    "lint:docs": "scripts/vale.sh",
+    "check:cortex": "node bin/repo-cortex.js check --strict",
+    "verify": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm knip && pnpm test && pnpm check:cortex"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
+    "@types/node": "^26.6.11",
+    "husky": "^9.1.7",
+    "knip": "^6.50.0",
+    "lint-staged": "^17.6.3",
+    "oxlint": "^1.96.0",
+    "prettier": "^3.10.1",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

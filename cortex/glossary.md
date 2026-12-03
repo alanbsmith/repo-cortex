@@ -1,0 +1,14 @@
+---
+summary: The project's own jargon, as used in plans, issues and the cortex.
+updated: 2026-12-02
+---
+
+# Glossary
+
+Words the project uses for its own work. Keep each entry to a line or two and link to where it's decided.
+
+- **Cortex:** a folder of plain Markdown at a repo's root that holds the why behind the project ([decision 0001](decisions/0001-keep-a-cortex.md)). `cortex/` by default.
+- **Living file:** any cortex file except a decision. Rewritten in place, so anything stale in one is an error.
+- **Home:** the one place a kind of information lives, such as the tracker for statuses. The README's "Where things live" table lists them.
+- **Cold read:** the skill's last test. A fresh subagent with no context reads the cortex and answers the owner's planning questions.
+- **`TODO(cortex)`:** the marker the scaffold leaves where repo-specific content goes. `check` warns while any remain.

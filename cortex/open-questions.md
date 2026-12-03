@@ -1,0 +1,28 @@
+---
+summary: Questions that are undecided or deliberately deferred, why, and what would reopen each.
+updated: 2026-12-02
+---
+
+# Open questions
+
+One entry per question. When one is settled, write a decision in [decisions/](decisions/) and delete the entry here. Each entry says why it's open and what would reopen it, so a session knows when to bring it up and when to leave it alone.
+
+## Should repo-specific checks plug into repo-cortex check?
+
+- **Why it's open:** a repo's own drift check can cover its commands and flags, but many repos have none. [Decision 0005](decisions/0005-check-only-what-every-cortex-shares.md) keeps them apart for now.
+- **Reopen when:** a second repo wants checks that `repo-cortex check` doesn't have.
+
+## Should the skill ship as a Claude Code plugin?
+
+- **Why it's open:** today `repo-cortex skill` copies it into `.claude/skills/`. A plugin would keep it updated, but adds a second way to install it.
+- **Reopen when:** the package is published and a second person uses it.
+
+## Should check run the README's live-status commands?
+
+- **Why it's open:** the skill says to run each command once. A check that ran them would need network access and a signed-in `gh`, which CI may not have.
+- **Reopen when:** a cortex's commands break without anyone noticing.
+
+## When does repo-cortex need a docs site?
+
+- **Why it's open:** the package README and the skill are the docs today. If a site comes, it's Astro on Netlify ([decision 0007](decisions/0007-the-repos-tooling.md)).
+- **Reopen when:** the README outgrows a single page, or a second person adopts the tool and asks for a guide.

@@ -1,0 +1,7 @@
+dist/
+node_modules/
+pnpm-lock.yaml
+.vale/styles/*
+!.vale/styles/config/
+# Templates hold markers and placeholders the scaffold fills in; formatting them would shift what init writes.
+templates/
