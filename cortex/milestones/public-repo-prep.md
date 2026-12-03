@@ -7,7 +7,7 @@ updated: 2026-12-02
 
 ## Why
 
-Once the repo is public, anyone can open a PR, run a workflow on a fork or read every file in the history. The owner wants the settings and CI hardened first, a contributing guide for newcomers, and a discussion that says what the project is for. The settings live in the repo as code, so a change gets reviewed like code and can be applied again.
+Once the repo is public, anyone can open a PR, run a workflow on a fork or read every file in the history. The owner wants the settings and CI hardened first, a contributing guide for newcomers, and a discussion that says what the project is for. The owner changes the settings directly in GitHub ([decision 0012](../decisions/0012-change-github-settings-by-hand.md)).
 
 ## Why now
 
@@ -15,8 +15,9 @@ It's the first milestone because publishing to npm and the docs both assume a pu
 
 ## Done when
 
-The repo is public, the settings script reports nothing to change, the rulesets protect `main` and `v*` tags, CONTRIBUTING.md and SECURITY.md exist, and the vision discussion is posted and linked from the cortex.
+The repo is public, the settings in [issue #1](https://github.com/alanbsmith/repo-cortex/issues/1) are on, the rulesets protect `main` and `v*` tags, CONTRIBUTING.md and SECURITY.md exist, and the vision discussion is posted and linked from the cortex.
 
 ## Log
 
 - 2026-12-02: milestone planned with the owner; a session created [epic #9](https://github.com/alanbsmith/repo-cortex/issues/9) and its issues. Integration branch: `release/public-prep`.
+- 2026-12-02: the owner dropped the settings script in favor of changing settings by hand, and the settings that work on a private repo were applied. Lesson: GitHub applies allowed-action patterns only to public repos, so that setting waits.
