@@ -75,9 +75,9 @@ Exit codes: 0 ok, 1 the check failed, 2 a usage error, 70 a bug in repo-cortex.
 
 It checks shape and freshness, not truth. A repo with its own docs drift check should add the cortex to it for repo-specific checks such as commands and flags.
 
-## Development
+## Contributing
 
-Node 26 and pnpm. `pnpm install`, then `pnpm verify` runs the typecheck, lint, format check, knip, tests and the cortex check. [CLAUDE.md](CLAUDE.md) has the layout and conventions, and [cortex/](cortex/README.md) has the reasons behind them.
+[CONTRIBUTING.md](CONTRIBUTING.md) says how to set up, change and submit work, and how the project is run. [cortex/](cortex/README.md) has the reasons behind it.
 
 ## Security
 
