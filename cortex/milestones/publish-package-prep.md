@@ -1,0 +1,22 @@
+---
+summary: Publish package prep. npm trusted publishing, a changelog, stable and alpha releases from CI, ending with 0.1.0 on npm.
+updated: 2026-12-02
+---
+
+# Publish package prep
+
+## Why
+
+The skill and the README tell people to run `npx repo-cortex`, which only works once the package is on npm. The owner wants releases published by CI with npm trusted publishing and provenance, never from a laptop with a stored token, a changelog written from merged PRs, and a dry run to try it all first. Alpha releases are in the same milestone because they share the release workflow and its environment.
+
+## Why now
+
+It follows Public repo prep, because provenance and the package's links point at the public repo. Where the Canvas Kit trial fits is undecided ([open questions](../open-questions.md#when-does-the-canvas-kit-trial-happen)).
+
+## Done when
+
+0.1.0 is on npm with provenance, published by the release workflow; a dry run works from any branch; a push to `prerelease/alpha` publishes an alpha; and CONTRIBUTING.md says how to cut a release.
+
+## Log
+
+- 2026-12-02: milestone planned with the owner; a session created [epic #23](https://github.com/alanbsmith/repo-cortex/issues/23) and its issues. Integration branch: `release/publish-prep`. After it, milestone work lands on `prerelease/alpha`.

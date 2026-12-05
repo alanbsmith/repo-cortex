@@ -9,12 +9,14 @@ on:
   workflow_call:
   workflow_dispatch:
 
-permissions:
-  contents: read
+# Nothing by default; each job asks for what it needs. A workflow that calls this one must grant
+# `contents: read` to the calling job.
+permissions: {}
 
-# A new push to a pull request cancels the run it supersedes. Runs on main finish.
+# A new push to a pull request cancels the run it supersedes. Every other run gets its own group, so runs on
+# main are never cancelled, not even one still waiting to start.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -27,22 +29,26 @@ jobs:
     name: Typecheck
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup
+      - uses: $/.github/actions/setup
       - run: pnpm typecheck
 
   lint:
     name: Lint
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup
+      - uses: $/.github/actions/setup
       - run: pnpm lint
       - run: pnpm format:check
       # Unused files, exports and dependencies.
@@ -52,24 +58,28 @@ jobs:
     name: Test
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup
+      - uses: $/.github/actions/setup
       - run: pnpm test
 
   docs:
     name: Docs
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           # The cortex check compares decisions with main, so it needs main's history.
           fetch-depth: 0
-      - uses: ./.github/actions/setup
+      - uses: $/.github/actions/setup
       # This repo's own cortex, with --strict: a finished cortex has no warnings.
       - run: pnpm check:cortex
       - name: Install Vale
@@ -86,11 +96,13 @@ jobs:
     name: Node 24 runtime
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup
+      - uses: $/.github/actions/setup
       # Build and pack with the development Node (26); `prepack` compiles dist/.
       - name: Pack
         run: |
@@ -102,7 +114,8 @@ jobs:
           node-version: 24
           # Nothing here installs from a lockfile, so there is nothing to cache (and no cache to poison).
           package-manager-cache: false
-      - name: Install and run repo-cortex on Node 24
+      # No lockfile on purpose: this installs the tarball just built, as a user would. It has no runtime dependencies.
+      - name: Install and run repo-cortex on Node 24 # zizmor: ignore[adhoc-packages]
         run: |
           node --version
           mkdir "$RUNNER_TEMP/install"
@@ -116,11 +129,13 @@ jobs:
           ./node_modules/.bin/repo-cortex skill -C repo
           test -f repo/.claude/skills/build-cortex/SKILL.md
 
-  # Audits the workflows for security problems with zizmor, through its own action. It fails the job on medium and above.
+  # Audits the workflows for security problems with zizmor, through its own action. It fails the job on low and above.
   workflow-security:
     name: Workflow security
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -130,6 +145,6 @@ jobs:
       - name: zizmor
         uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
         with:
-          min-severity: medium
+          min-severity: low
           advanced-security: false
           annotations: true

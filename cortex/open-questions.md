@@ -7,6 +7,16 @@ updated: 2026-12-02
 
 One entry per question. When one is settled, write a decision in [decisions/](decisions/) and delete the entry here. Each entry says why it's open and what would reopen it, so a session knows when to bring it up and when to leave it alone.
 
+## When does the Canvas Kit trial happen?
+
+- **Why it's open:** [now.md](now.md) planned to try the skill on a second repo before publishing, so names and flags aren't locked in first. The owner's milestone order puts public prep and publishing first, and the trial hasn't been placed yet.
+- **Reopen when:** the Publish package prep milestone starts, since publishing is what the trial was meant to come before.
+
+## Should there be a skill that tends a cortex?
+
+- **Why it's open:** the owner likes the idea of a skill (or scheduled run) that reads recently merged PRs and issue threads for decisions the cortex doesn't have yet, a stale `now.md`, and open questions that have since been settled. The build-cortex skill's "Keeping it current" section does this by hand today. Nobody has seen yet whether drift is the main way a cortex fails.
+- **Reopen when:** the Canvas Kit trial, or a month of use in this repo, shows what drifts.
+
 ## Should repo-specific checks plug into repo-cortex check?
 
 - **Why it's open:** a repo's own drift check can cover its commands and flags, but many repos have none. [Decision 0005](decisions/0005-check-only-what-every-cortex-shares.md) keeps them apart for now.

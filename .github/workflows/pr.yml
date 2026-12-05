@@ -7,8 +7,8 @@ on:
   pull_request:
     types: [opened, edited, synchronize, reopened]
 
-permissions:
-  contents: read
+# Nothing by default; each job asks for what it needs.
+permissions: {}
 
 concurrency:
   group: pr-${{ github.event.pull_request.number }}
@@ -19,12 +19,14 @@ jobs:
     name: Commit messages
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: ./.github/actions/setup
+      - uses: $/.github/actions/setup
       # Only this PR's commits. Merge commits are skipped.
       - name: Lint the commits in this PR
         env:
@@ -36,11 +38,13 @@ jobs:
     name: PR title
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup
+      - uses: $/.github/actions/setup
       # A squash merge uses the title as the commit message, so it follows the same rules.
       - name: Lint the title
         env:

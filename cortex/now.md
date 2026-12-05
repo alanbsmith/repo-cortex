@@ -1,23 +1,23 @@
 ---
 summary: Where repo-cortex stands and why the current focus is the focus.
-updated: 2026-12-02
+updated: 2026-12-04
 ---
 
 # Now
 
-**Version:** 0.1.0, unreleased. The repo is private on GitHub, and its work is tracked on the [Repo Cortex board](https://github.com/users/alanbsmith/projects/5).
+**Version:** 0.1.0, unreleased. The repo is public on GitHub, and its work is tracked on the [Repo Cortex board](https://github.com/users/alanbsmith/projects/5).
 
 ## Focus
 
-The repo's foundation: TypeScript on Node 26 ([decision 0006](decisions/0006-typescript-on-node-26.md)) and the owner's tooling and CI ([decision 0007](decisions/0007-the-repos-tooling.md)) are set up, and a review's fixes are in (2026-12-02). The first push to `main` comes next.
+The first two milestones are planned: [Public repo prep](milestones/public-repo-prep.md), then [Publish package prep](milestones/publish-package-prep.md). Their epics and issues are on the board.
 
 ## Next
 
-Try the [build-cortex skill](../skills/build-cortex/SKILL.md) on a second repo, Canvas Kit, and fix what it gets wrong. Then publish 0.1.0 to npm, so `npx repo-cortex` works in the skill as written.
+A Documentation milestone, for someone building a first cortex and a team keeping one current. A docs site and a skill that tends a cortex may follow ([open questions](open-questions.md)).
 
 ## Why this order
 
-A tool built from one example is only a guess at what's general, so the second repo is the test ([decision 0005](decisions/0005-check-only-what-every-cortex-shares.md) says what's assumed general today). Publishing first would lock in names and flags the second repo may show are wrong.
+The package and the docs both point at a public repo, so publishing comes after it. Docs come once the package can be installed as they'll say. Where the Canvas Kit trial fits is [still open](open-questions.md#when-does-the-canvas-kit-trial-happen): it was meant to come before publishing, so names and flags aren't locked in before a second repo tests them.
 
 ## Blocked or waiting
 
