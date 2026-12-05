@@ -22,7 +22,7 @@ The cortex holds the **why** behind {{name}}: why it's built this way, why the w
 | How to change the code, commands, layout | TODO(cortex): CLAUDE.md, AGENTS.md or CONTRIBUTING.md |
 <!-- endif:noAgentDoc -->
 | What shipped in each release             | TODO(cortex): the changelog or releases page |
-| Why something is the way it is           | [decisions/](decisions/) in this folder     |
+| Why something is the way it is           | [decisions/](decisions/) in this folder; list them with `{{cli}} list --decisions{{dirFlag}}` |
 | What's undecided or deferred             | [open-questions.md](open-questions.md)      |
 | Where things stand right now             | [now.md](now.md)                            |
 | The project's own jargon                 | [glossary.md](glossary.md)                  |

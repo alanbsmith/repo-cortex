@@ -9,7 +9,7 @@ updated: 2026-12-05
 
 ## Focus
 
-Between milestones. Publish package prep is done ([epic #23](https://github.com/alanbsmith/repo-cortex/issues/23)): releases go out from CI with provenance, 0.1.0 is the stable release, and every push to `prerelease/alpha` publishes an alpha. From here, milestone work lands on `prerelease/alpha` ([decision 0016](decisions/0016-later-milestones-land-on-prerelease-alpha.md)).
+The [Connectome milestone](milestones/connectome.md) (0.2.0): build the first connectome by hand, for two repos, and test whether a fresh agent can answer cross-repo questions from its README alone. Milestone work lands on `prerelease/alpha` ([decision 0016](decisions/0016-later-milestones-land-on-prerelease-alpha.md)). The rules it tests are in [decision 0018](decisions/0018-connect-cortexes-with-a-connectome.md), still proposed.
 
 ## Next
 
@@ -17,7 +17,7 @@ The Documentation milestone, for someone building a first cortex and a team keep
 
 ## Why this order
 
-The package and the docs both point at a public repo, so publishing comes after it. Docs come once the package can be installed as they'll say. Where the Canvas Kit trial fits is [still open](open-questions.md#when-does-the-canvas-kit-trial-happen): it was meant to come before publishing, so names and flags aren't locked in before a second repo tests them.
+The owner set it: Connectome comes before Documentation, so the docs describe single and multi-repo use as people really do it. The package and the docs both point at a public repo, so publishing came first, and docs come once the package can be installed as they'll say.
 
 ## Blocked or waiting
 
