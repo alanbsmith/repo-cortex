@@ -160,7 +160,7 @@ If you rename a CI job, tell the owner. A required check with the old name block
 
 ## Releases
 
-There's no release yet. npm has only a bootstrap build, `0.1.0-bootstrap.0`, published by hand; see the [Publish package prep milestone](https://github.com/alanbsmith/repo-cortex/milestone/2).
+A release is a version tag. Pushing `vX.Y.Z` runs [release.yml](.github/workflows/release.yml), which publishes the package to npm with provenance and creates the GitHub release. No npm token is stored anywhere: npm trusts the workflow itself ([trusted publishing](https://docs.npmjs.com/trusted-publishers)). The sections below say what the versions mean, how to cut a release and try one first, and how npm was set up.
 
 ### The changelog
 
@@ -199,3 +199,69 @@ A rule change is minor, not breaking, even though it can turn a green CI run red
 In npm, `^0.2.0`, `~0.2.0` and `0.2` all mean `>=0.2.0 <0.3.0`. While the version is 0.x, that range already holds back a minor's new rules, and a patch never adds one.
 
 **What 0.x promises:** a patch release never changes the surface, so it's safe to take. A minor release may break it. Each break is marked with `!` in the PR title, named under Breaking Changes in the PR and listed in the changelog. A prerelease may change anything before its stable release. What 1.0 needs is still open; see [cortex/open-questions.md](cortex/open-questions.md#what-does-10-mean).
+
+### Cutting a release
+
+1. Set `version` in `package.json` to the new version.
+2. Add the version's entry to `CHANGELOG.md` with `node scripts/changelog.ts --write` (see [The changelog](#the-changelog)), and edit it. The first entry, `0.1.0`, is written by hand.
+3. Run `node scripts/release.ts check vX.Y.Z`. It fails unless the version, the tag and a dated changelog entry agree.
+4. Merge the change to `main` through a pull request.
+5. Tag the release's commit on `main` (not whatever you have checked out) and push the tag:
+
+   ```bash
+   git fetch origin
+   git tag -a vX.Y.Z -m "vX.Y.Z" origin/main
+   git push origin vX.Y.Z
+   ```
+
+   If other changes merged after the release PR, tag the merge commit SHA of the release PR instead of `origin/main`.
+
+A tag release is always a stable version, and `release.ts check` rejects a prerelease tag. The workflow's prerelease branches (`--tag next`, `--prerelease`) are for alpha publishing, which a later change adds.
+
+Pushing the tag runs the Release workflow. It works in this order:
+
+1. **Verify** refuses the run unless the tag's commit is on `main` and `release.ts check` passes.
+2. **CI** runs the same checks as a pull request on that commit.
+3. **Pack** builds the tarball once and writes the release notes from the changelog. It uploads both as an artifact.
+4. **Publish to npm** waits for the `release` environment, then publishes that tarball with provenance. A prerelease version goes out under the `next` tag. If the version is already on npm, it skips the step, so a rerun is safe.
+5. **GitHub release** creates the release from the same tarball and notes. It stops if the release exists. It fails on a draft left by an interrupted run: delete the draft and rerun the job.
+
+If a job fails, fix the cause and rerun the failed jobs. Don't move the tag after a publish.
+
+### Dry run, step by step
+
+A dry run goes through everything except the publish and the GitHub release. Try one before the first release, and whenever you change the workflow.
+
+1. In GitHub, open Actions > Release > Run workflow.
+2. Choose the branch or tag to run it on, and leave `dry-run` on. Or run `gh workflow run release.yml --ref <ref> -f dry-run=true`.
+3. Wait for Verify, CI and Pack. The Publish and GitHub release jobs are skipped.
+4. In the Pack job's log, read the file list that `npm publish --dry-run` prints. It's what the package would contain.
+5. Download the `tarballs` artifact from the run. Read `release-notes.md` as the GitHub release would show it.
+
+A dry run from a branch checks the release that the `package.json` version would make, so the changelog needs that version's dated entry. A dry run on a tag that isn't on `main` warns instead of failing.
+
+GitHub lets you run a workflow by hand only once its file is on the default branch, so the first dry run can't start until `release.yml` is on `main`. After that, it can run against any branch that has the file.
+
+A dry run doesn't exercise the token exchange with npm. Only a real release shows that the trusted publisher settings are right.
+
+### One-time npm setup
+
+The owner does this once, in this order. Step 2 is already done for this package: `0.1.0-bootstrap.0` is on npm. The steps stay here as a record of what was done.
+
+1. Reserve the `@repo-cortex` org on npm. Run `npm login`. `npm view repo-cortex` should say the package isn't found.
+2. Publish a bootstrap build by hand, once, with two-factor authentication. npm can configure a trusted publisher only for a package that exists.
+
+   ```bash
+   pnpm install --frozen-lockfile
+   # set "version" in package.json to 0.1.0-bootstrap.0; don't commit it
+   mkdir /tmp/repo-cortex-bootstrap
+   pnpm pack --pack-destination /tmp/repo-cortex-bootstrap
+   npm publish /tmp/repo-cortex-bootstrap/repo-cortex-0.1.0-bootstrap.0.tgz --access public --tag bootstrap --provenance=false
+   git checkout -- package.json
+   ```
+
+3. Set up the `release` environment in GitHub ([issue #17](https://github.com/alanbsmith/repo-cortex/issues/17)), and run a [dry run](#dry-run-step-by-step).
+4. On npmjs.com, open the package's Settings > Trusted Publisher > GitHub Actions. Use owner `alanbsmith`, repository `repo-cortex`, workflow filename `release.yml` and environment `release`. Tick **Allow npm publish** only. Or run `npm trust github repo-cortex --file release.yml --repo alanbsmith/repo-cortex --env release --allow-publish` (check `npm trust --help` first). The fields are case-sensitive, and npm doesn't check them when you save. npm expires a trusted publisher that has no successful publish within 2 days, so do this step last and push the tag the same day.
+5. After the release is on npm, run `npm deprecate "repo-cortex@0.1.0-bootstrap.0" "Superseded by 0.1.0"`. Then, in Settings > Publishing access, choose "Require two-factor authentication and disallow tokens". Trusted publishing keeps working.
+
+Provenance needs a public source repository, so the repo must be public before the first release.
