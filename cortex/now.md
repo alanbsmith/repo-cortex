@@ -5,11 +5,11 @@ updated: 2026-12-05
 
 # Now
 
-**Version:** 0.1.0, on npm with provenance. The repo is public on GitHub, and its work is tracked on the [Repo Cortex board](https://github.com/users/alanbsmith/projects/5).
+**Version:** 0.1.0 under `latest`, and 0.2.0 alphas under `alpha`, all on npm with provenance. The repo is public on GitHub, and its work is tracked on the [Repo Cortex board](https://github.com/users/alanbsmith/projects/5).
 
 ## Focus
 
-[Publish package prep](milestones/publish-package-prep.md) has one item left: the owner sets up `prerelease/alpha`, then the first alpha goes out, as [epic #23](https://github.com/alanbsmith/repo-cortex/issues/23) tracks. 0.1.0 is on npm. Public repo prep is done too: the repo is public, its settings and CI are hardened, and the [vision discussion](https://github.com/alanbsmith/repo-cortex/discussions/26) is posted.
+Between milestones. Publish package prep is done ([epic #23](https://github.com/alanbsmith/repo-cortex/issues/23)): releases go out from CI with provenance, 0.1.0 is the stable release, and every push to `prerelease/alpha` publishes an alpha. From here, milestone work lands on `prerelease/alpha` ([decision 0016](decisions/0016-later-milestones-land-on-prerelease-alpha.md)).
 
 ## Next
 
