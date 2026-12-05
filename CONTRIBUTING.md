@@ -160,6 +160,7 @@ For rulesets, the owner sets these up in GitHub ([issue #2](https://github.com/a
 
 - `main` takes changes only through a pull request that passes all the [checks above](#checks-that-run-on-every-pr). It can't be force-pushed or deleted.
 - Version tags (`v*`) are restricted to the owner.
+- `prerelease/alpha` has two rulesets: one nobody can bypass that stops deletion and force pushes, and one that requires pull requests and the same checks as `main`, which the forward-merge token may bypass. See [Keeping `prerelease/alpha` up to date](#keeping-prerelease-alpha-up-to-date).
 
 If you rename a CI job, tell the owner. A required check with the old name blocks every merge.
 
@@ -249,7 +250,120 @@ To try the workflow without publishing, run it by hand on the branch with `dry-r
 
 To make a stable release from the branch, merge it into `main` with a merge commit, not a squash, so `main` keeps the branch's history. Then write the changelog entry, merge that to `main` and cut the release as in [Cutting a release](#cutting-a-release).
 
-The first alpha needs the branch and the settings that go with it, which are set up separately (issue #20): the branch itself, the forward merge from `main` and the rulesets. It also needs the `prerelease/alpha` allowed ref in [The `release` environment](#the-release-environment), and `v0.1.0` published.
+The first alpha needs the branch, the forward merge and the rulesets, which the owner sets up by hand ([below](#keeping-prerelease-alpha-up-to-date)). It also needs the `prerelease/alpha` allowed ref in [The `release` environment](#the-release-environment), and `v0.1.0` published. The alpha version can't be computed before then, so a push to the branch fails in Verify until `v0.1.0` exists.
+
+### Keeping `prerelease/alpha` up to date
+
+[forward-merge.yml](.github/workflows/forward-merge.yml) merges `main` into `prerelease/alpha` on every push to `main`, and when run by hand from `main` (Actions > Forward merge > Run workflow). Milestone work lands on `prerelease/alpha`, and each stable release comes from it ([decision 0016](cortex/decisions/0016-later-milestones-land-on-prerelease-alpha.md)). The workflow:
+
+- stops if the branch already has `main`'s commit.
+- stops if `prerelease/alpha` is an ancestor of `main` and the two have the same files. That is the state after a release from the branch is merged into `main`. A merge would add a commit with no changes, and the commit would publish an alpha identical to the last one. It merges anyway when `main` has a stable `v*` tag that the branch can't reach yet, because an alpha's version counts from the newest stable tag it can reach.
+- otherwise merges `main` with a merge commit made by `github-actions[bot]` and pushes it. If the push is rejected because the branch moved, it merges again and retries, up to three times. Any other merge or push failure fails the run.
+- on a conflict, pushes `main`'s commit to `forward-merge/main-<sha7>` (a normal push, never forced) and opens one pull request into `prerelease/alpha`. If that branch is already there with `main`'s commit, it reuses it, and any other branch of that name fails the run. While such a pull request is open, a later conflict only comments on it. The conflict stalls the forward merge only: other pull requests can still merge into the branch.
+
+After you tag a stable release, run the workflow by hand (Actions > Forward merge > Run workflow, from `main`, or `gh workflow run forward-merge.yml --ref main`). The push to `main` that made the release usually runs before the tag exists, so the tag reaches the branch only on the next run.
+
+Use merge commits, never squash or rebase, for everything between `main` and `prerelease/alpha`, in both directions. A squash or rebase gives the same change a new commit, so the next merge conflicts on it again.
+
+**Resolve a conflict pull request** in the web editor ("Resolve conflicts" on the pull request), or locally:
+
+```bash
+git fetch origin
+git switch forward-merge/main-<sha7>
+git merge origin/prerelease/alpha
+# fix the conflicts, then git add the files and git commit
+git push
+```
+
+Then merge the pull request with **Create a merge commit**. Its checks run like any pull request's. When `main` has moved on since, run the Forward merge workflow by hand to bring in the rest.
+
+#### Setup
+
+The owner does this once, in this order. The workflow can't run before steps 1 and 2. Nothing here is done by a script, in line with [Repository settings](#repository-settings).
+
+1. **Create the `forward-merge` environment.** The job that holds the token runs in this environment, and only `main` may deploy to it. Without that limit, anyone who can push a branch could change the workflow there, run it, and read the token. It has no required reviewer, so merges stay automatic. In GitHub, open Settings > Environments > New environment, name it `forward-merge` and save. Under **Deployment branches and tags**, choose **Selected branches and tags**, then Add deployment branch or tag rule, set the type to **Branch**, enter `main` and save. Or run:
+
+   ```bash
+   echo '{"deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}}' | gh api --method PUT repos/alanbsmith/repo-cortex/environments/forward-merge --input -
+   gh api --method POST repos/alanbsmith/repo-cortex/environments/forward-merge/deployment-branch-policies -f name=main -f type=branch
+   ```
+
+   Check the result, which only reads. It should print exactly one line, `branch	main`:
+
+   ```bash
+   gh api repos/alanbsmith/repo-cortex/environments/forward-merge/deployment-branch-policies --paginate --jq '.branch_policies[] | "\(.type)\t\(.name)"'
+   ```
+
+   GitHub creates a missing environment with no limits the first time a workflow names it, so do this before the workflow can run. If the check lists any other ref, delete it in Settings > Environments > forward-merge.
+
+2. **Create the token and the secret.** The workflow's pushes must start other workflows, so the default `GITHUB_TOKEN` can't be used: its pushes start no CI and no alpha. Create a fine-grained personal access token (Settings > Developer settings > Personal access tokens > Fine-grained tokens) for this repository only, with **Contents**, **Pull requests** and **Workflows** each set to read and write. **Workflows** is needed because a push that changes anything under `.github/workflows/` is rejected without it. A GitHub App installation token isn't an option: it expires after an hour, and a stored secret can't renew it. A fine-grained token expires too, at the date you choose (GitHub allows up to a year), so put the date in a calendar. After it expires, runs fail at the checkout with an authentication error. Make a new token and set the secret again. Save it as a secret of the environment, not of the repository, in Settings > Environments > forward-merge > Add environment secret, named `FORWARD_MERGE_TOKEN`, or run `gh secret set FORWARD_MERGE_TOKEN --env forward-merge --repo alanbsmith/repo-cortex`. The run fails with a message that names the secret when it is empty. The token acts as its owner, so the owner's repository admin role is the actor that needs the bypass in step 4.
+3. **Allow the branch in the `release` environment**, as [The `release` environment](#the-release-environment) says. The first push to `prerelease/alpha` starts the Release workflow, so the branch must be allowed first.
+4. **Create the two [rulesets](#the-two-rulesets)** below, with the owner.
+5. **Create the branch from `main`:** `git push origin origin/main:refs/heads/prerelease/alpha`, or run `gh api --method POST repos/alanbsmith/repo-cortex/git/refs -f ref=refs/heads/prerelease/alpha -f sha="$(git rev-parse origin/main)"`. Its first push starts the Release workflow, which then waits for the owner's approval in the `release` environment. Don't create the branch before `v0.1.0` is published, or that run fails in Verify.
+
+Check that merge commits are allowed in Settings > General > Pull Requests. They are today: merge commits, squash merging and rebase merging are all on, so no change is needed. The forward-merge workflow pushes its merge directly and doesn't depend on the setting, but resolving a conflict pull request does.
+
+#### The two rulesets
+
+Two rulesets protect the branch, because a bypass actor skips every rule in its own ruleset, the force-push rule included. History must only grow even for the token, since an alpha's number is a commit count. The rules that must never be skipped therefore sit in a ruleset with no bypass actors, and the token's bypass sits on the other one.
+
+**History only grows.** In Settings > Rules > Rulesets > New ruleset > New branch ruleset: name it `prerelease/alpha history`, set Enforcement status to **Active** and leave **Bypass list** empty. Under Target branches, choose Add target > Include by pattern and enter `prerelease/alpha`. Tick **Restrict deletions** and **Block force pushes**, and nothing else. Or run:
+
+```bash
+echo '{
+  "name": "prerelease/alpha history",
+  "target": "branch",
+  "enforcement": "active",
+  "conditions": {"ref_name": {"include": ["refs/heads/prerelease/alpha"], "exclude": []}},
+  "bypass_actors": [],
+  "rules": [{"type": "deletion"}, {"type": "non_fast_forward"}]
+}' | gh api --method POST repos/alanbsmith/repo-cortex/rulesets --input -
+```
+
+**Pull requests and checks.** Create another branch ruleset named `prerelease/alpha`, Active, with the same target. Add the token's actor to the **Bypass list**, with **Always** allow (the Repository admin role, since the token acts as the owner from [step 2](#setup)). Tick **Require a pull request before merging** with 0 required approvals and only **Merge** as the allowed merge method (merge commits keep a milestone's history intact), then **Require status checks to pass** with **Require branches to be up to date before merging** off, and add the same checks as `main` (from GitHub Actions): Typecheck, Lint, Test, Docs, Node 24 runtime, Workflow security, Commit messages and PR title. Or run the command below. Repository role 5 is Repository admin, and `integration_id` 15368 is GitHub Actions.
+
+```bash
+echo '{
+  "name": "prerelease/alpha",
+  "target": "branch",
+  "enforcement": "active",
+  "conditions": {"ref_name": {"include": ["refs/heads/prerelease/alpha"], "exclude": []}},
+  "bypass_actors": [{"actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "always"}],
+  "rules": [
+    {"type": "pull_request", "parameters": {
+      "required_approving_review_count": 0,
+      "dismiss_stale_reviews_on_push": false,
+      "require_code_owner_review": false,
+      "require_last_push_approval": false,
+      "required_review_thread_resolution": false,
+      "allowed_merge_methods": ["merge"]
+    }},
+    {"type": "required_status_checks", "parameters": {
+      "strict_required_status_checks_policy": false,
+      "do_not_enforce_on_create": true,
+      "required_status_checks": [
+        {"context": "Typecheck", "integration_id": 15368},
+        {"context": "Lint", "integration_id": 15368},
+        {"context": "Test", "integration_id": 15368},
+        {"context": "Docs", "integration_id": 15368},
+        {"context": "Node 24 runtime", "integration_id": 15368},
+        {"context": "Workflow security", "integration_id": 15368},
+        {"context": "Commit messages", "integration_id": 15368},
+        {"context": "PR title", "integration_id": 15368}
+      ]
+    }}
+  ]
+}' | gh api --method POST repos/alanbsmith/repo-cortex/rulesets --input -
+```
+
+Keep the check names in step with `main`'s ruleset: a renamed job blocks every merge into the branch, too.
+
+Check the result, which only reads. The first command should list both rulesets, and the second `bypass_actors: []` for the history one:
+
+```bash
+gh api repos/alanbsmith/repo-cortex/rulesets --jq '.[] | "\(.id)\t\(.name)"'
+gh api repos/alanbsmith/repo-cortex/rulesets/<id of prerelease/alpha history> --jq '{rules: [.rules[].type], bypass_actors}'
+```
 
 ### Dry run, step by step
 

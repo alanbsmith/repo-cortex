@@ -38,3 +38,4 @@ zizmor
 [Rr]ulesets?
 CLI
 unscoped
+[Rr]ebase
