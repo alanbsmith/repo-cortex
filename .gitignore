@@ -7,3 +7,9 @@ dist/
 .vale/styles/*
 !.vale/styles/config/
 !.vale/styles/Cortex/
+
+# Local secrets and credentials
+.env
+.env.*
+!.env.example
+.npmrc
