@@ -1,6 +1,6 @@
 ---
 summary: prerelease/alpha has one ruleset, with no deletion, no force pushes, pull requests and checks, which the owner's admin role may bypass.
-status: proposed
+status: accepted
 decided-by: owner
 date: 2026-12-05
 updated: 2026-12-05
