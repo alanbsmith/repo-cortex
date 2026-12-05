@@ -6,7 +6,7 @@ if [ ! -d .vale/styles/Google ] || [ ! -d .vale/styles/write-good ]; then
   vale sync
 fi
 paths=""
-for p in README.md CLAUDE.md CONTRIBUTING.md SECURITY.md cortex skills; do
+for p in README.md AGENTS.md CONTRIBUTING.md SECURITY.md cortex skills; do
   [ -e "$p" ] && paths="$paths $p"
 done
 # shellcheck disable=SC2086

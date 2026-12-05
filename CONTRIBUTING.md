@@ -38,7 +38,7 @@ pnpm build           # compile src/ to dist/ (packing runs it too)
 | `scripts/`, `.vale/`   | the docs lint script and its rules             |
 | `.github/`             | workflows, issue templates and the PR template |
 
-[CLAUDE.md](CLAUDE.md#layout) has the module map and the code conventions.
+[AGENTS.md](AGENTS.md#layout) has the module map and the code conventions.
 
 ## Checks that run on every PR
 
