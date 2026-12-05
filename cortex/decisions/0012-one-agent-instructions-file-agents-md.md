@@ -1,6 +1,6 @@
 ---
 summary: The agent instructions live in AGENTS.md. CLAUDE.md only imports it, so every agent reads the same file.
-status: proposed
+status: accepted
 decided-by: owner, on a recommendation
 date: 2026-12-04
 updated: 2026-12-04
