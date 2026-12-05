@@ -162,6 +162,19 @@ If you rename a CI job, tell the owner. A required check with the old name block
 
 There's no release yet. npm has only a bootstrap build, `0.1.0-bootstrap.0`, published by hand; see the [Publish package prep milestone](https://github.com/alanbsmith/repo-cortex/milestone/2).
 
+### The changelog
+
+[CHANGELOG.md](CHANGELOG.md) lists each release, newest first. Its entries are written from the PRs merged since the last release, so nobody writes them from memory. The `## Release Category` of each PR picks the heading it goes under (`CLI`, `Check`, `Templates`, `Skill`, `Documentation` or `Infrastructure`) and its `## Release Notes` become the text under its line. Dependabot PRs and PRs scoped `deps` go under `Dependencies`, and a PR with no category under `Other`. Either a `!` in the title or a filled `## Breaking Changes` section also lists a PR first under `Breaking changes`. A change that can fail a cortex that passed goes under `Check`, with the release notes naming what newly fails.
+
+```bash
+node scripts/changelog.ts                          # print the entry for the next release
+node scripts/changelog.ts --write                  # put it into CHANGELOG.md
+node scripts/changelog.ts --from <ref> --to <ref>  # use another range
+node scripts/changelog.ts --date 2030-01-31        # use another date (default: today, local time)
+```
+
+It needs the GitHub CLI (`gh`), signed in or with `GH_TOKEN` set. It finds the PRs by asking GitHub about every commit from the last stable `v*` tag to `--to` (`HEAD` by default), keeps the merged ones once each, and leaves out an umbrella PR, such as an integration branch into `main`, when another PR was merged into its branch. With `--write`, the entry for `package.json`'s version fills an `(unreleased)` heading or goes above the newest entry. Only a heading that is exactly `### X.Y.Z (unreleased)` is replaced; an entry that already has a date is never overwritten. Before the first `v*` tag there's nothing to generate from, so write the first entry by hand. Read the generated entry, fix it, and commit it in the release PR.
+
 ### What the versions mean
 
 The version follows [Semantic Versioning](https://semver.org). The public surface is what a script, a CI job or a cortex can depend on. [Decision 0012](cortex/decisions/0012-say-what-counts-as-a-breaking-change.md) has the reasons.
