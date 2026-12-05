@@ -10,25 +10,6 @@ For planning or "why" questions, start at `cortex/README.md` and open only the f
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) before you change the repo. It has setup, the commands and CI checks, the commit and PR rules, and the writing style. Run `pnpm verify` before you commit.
 
-## Setup
-
-Node 26 (`.nvmrc`) and pnpm (pinned by `packageManager`). `pnpm install` also installs the git hooks: lint-staged before a commit, commitlint on its message.
-
-## Commands
-
-```bash
-pnpm verify                 # typecheck, lint, format check, knip, tests and the cortex check
-pnpm typecheck              # tsc
-pnpm lint                   # oxlint
-pnpm format                 # prettier --write
-pnpm knip                   # unused files, exports and dependencies
-pnpm test                   # Vitest
-pnpm test:watch             # rerun tests as you edit
-pnpm lint:docs              # Vale on the docs, the skill and the cortex (needs vale installed)
-pnpm build                  # compile src/ to dist/ (runs on prepack)
-pnpm cortex <command>       # run the CLI from source, like `pnpm cortex check -C ../other-repo`
-```
-
 ## Layout
 
 - `src/cli.ts` parses arguments with `node:util`'s `parseArgs` and calls one module per command: `init.ts`, `check.ts`, `decision.ts`, `list.ts`, `skill.ts`. No CLI library until the commands need one, and then commander ([decision 0008](cortex/decisions/0008-no-cli-library-until-the-commands-need-one.md)).

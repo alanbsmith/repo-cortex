@@ -52,6 +52,18 @@ npx repo-cortex check
 3. `decision` starts a decision. Replace the example title with a choice you made.
 4. `check` warns about each marker until you fill it in. Run it again until it's clean, then add it to CI.
 
+### From a clone
+
+To run the latest source instead of the npm build, you need Node.js 26 and pnpm ([CONTRIBUTING.md](CONTRIBUTING.md#setup) has the details). Clone repo-cortex next to your repo, then run the same commands as `pnpm cortex <command>`, with `-C` pointing at your repo:
+
+```bash
+git clone https://github.com/alanbsmith/repo-cortex
+cd repo-cortex
+pnpm install
+pnpm cortex init -C ../your-repo --public --milestones
+pnpm cortex check -C ../your-repo
+```
+
 ## What a cortex looks like
 
 ```text
