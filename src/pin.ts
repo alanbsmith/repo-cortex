@@ -11,7 +11,7 @@ const SEMVER =
   /^(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
 
 /**
- * The npm range that holds back what decision 0012 calls breaking. In 0.x a minor may break, so
+ * The npm range that holds back what decision 0013 calls breaking. In 0.x a minor may break, so
  * 0.1.4 gives `0.1` (>=0.1.0 <0.2.0); from 1.0 only a major does, so 1.4.2 gives `1`. Neither has a `^`, which
  * some shells treat as special. A prerelease gets itself, without build metadata: a range such as `0.2`
  * doesn't match `0.2.0-alpha.3`. Build metadata never changes the range.

@@ -38,7 +38,7 @@ pnpm build           # compile src/ to dist/ (packing runs it too)
 | `scripts/`, `.vale/`   | the docs lint script and its rules             |
 | `.github/`             | workflows, issue templates and the PR template |
 
-[CLAUDE.md](CLAUDE.md#layout) has the module map and the code conventions.
+[AGENTS.md](AGENTS.md#layout) has the module map and the code conventions.
 
 ## Checks that run on every PR
 
@@ -177,7 +177,7 @@ It needs the GitHub CLI (`gh`), signed in or with `GH_TOKEN` set. It finds the P
 
 ### What the versions mean
 
-The version follows [Semantic Versioning](https://semver.org). The public surface is what a script, a CI job or a cortex can depend on. [Decision 0012](cortex/decisions/0012-say-what-counts-as-a-breaking-change.md) has the reasons.
+The version follows [Semantic Versioning](https://semver.org). The public surface is what a script, a CI job or a cortex can depend on. [Decision 0013](cortex/decisions/0013-say-what-counts-as-a-breaking-change.md) has the reasons.
 
 A change is **breaking** when something that worked can stop working with no edit:
 

@@ -7,9 +7,14 @@ updated: 2026-12-04
 
 One entry per question. When one is settled, write a decision in [decisions/](decisions/) and delete the entry here. Each entry says why it's open and what would reopen it, so a session knows when to bring it up and when to leave it alone.
 
+## Should the skill set up one agent instructions file?
+
+- **Why it's open:** this repo keeps its instructions in `AGENTS.md` and imports them from `CLAUDE.md` ([decision 0012](decisions/0012-one-agent-instructions-file-agents-md.md)), and the owner wants the cortex to stay agent-agnostic. The skill adds the snippet to whichever file the other points to, or to both. `repo-cortex init` checks for `CLAUDE.md` first, so with a one-line `CLAUDE.md` it would name the wrong file. Nobody has decided whether the skill should suggest the pattern or only adapt to what a repo already has.
+- **Reopen when:** the Canvas Kit trial, or any repo that uses more than one agent.
+
 ## What does 1.0 mean?
 
-- **Why it's open:** nothing in the cortex defines it. The Publish package prep milestone covers 0.1.0 only. [Decision 0012](decisions/0012-say-what-counts-as-a-breaking-change.md) says what 0.x promises and what counts as breaking, but not what must be true before 1.0. It also leaves open whether a new `check` error stays a minor change after 1.0, when a minor release is expected to be safe to take.
+- **Why it's open:** nothing in the cortex defines it. The Publish package prep milestone covers 0.1.0 only. [Decision 0013](decisions/0013-say-what-counts-as-a-breaking-change.md) says what 0.x promises and what counts as breaking, but not what must be true before 1.0. It also leaves open whether a new `check` error stays a minor change after 1.0, when a minor release is expected to be safe to take.
 - **Reopen when:** 0.1.0 is out and the next milestone is planned, or the Canvas Kit trial shows which names and flags are settled.
 
 ## When does the Canvas Kit trial happen?

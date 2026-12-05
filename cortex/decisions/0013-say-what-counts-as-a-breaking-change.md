@@ -7,7 +7,7 @@ updated: 2026-12-04
 links: ["../../CONTRIBUTING.md", "../../src/cli.ts", "../../src/check.ts", "0005-check-only-what-every-cortex-shares.md", "0010-node-24-is-the-runtime-floor.md"]
 ---
 
-# 0012: Say what counts as a breaking change
+# 0013: Say what counts as a breaking change
 
 **Decision:** a change is breaking when a script, CI job or cortex that worked before can stop working with no edit. The test is the public surface below, not the size of the diff. Until 1.0, a breaking change bumps the minor version; a patch never changes the surface. [CONTRIBUTING.md](../../CONTRIBUTING.md#what-the-versions-mean) holds the same list for contributors.
 

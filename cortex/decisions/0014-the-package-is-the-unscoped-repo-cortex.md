@@ -7,7 +7,7 @@ date: 2026-12-04
 updated: 2026-12-04
 ---
 
-# 0013: The package is the unscoped repo-cortex
+# 0014: The package is the unscoped repo-cortex
 
 **Decision:** the package is the unscoped `repo-cortex`, so `npx repo-cortex` works. The owner reserves the `@repo-cortex` npm org now. No scoped packages exist until a second package does.
 
