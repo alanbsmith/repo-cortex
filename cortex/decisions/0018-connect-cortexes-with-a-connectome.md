@@ -1,6 +1,6 @@
 ---
 summary: Plan across repos with a connectome, a cortex of members and contracts, under rules that keep links honest and private content private.
-status: proposed
+status: accepted
 decided-by: owner, on a recommendation
 date: 2026-12-05
 updated: 2026-12-05
