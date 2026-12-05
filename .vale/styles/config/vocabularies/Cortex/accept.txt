@@ -13,7 +13,6 @@ Vale
 Vitest
 [Cc]ortex
 [Cc]ortexes
-[Oo]ntology-kit
 [Rr]epo
 [Rr]epos
 [Tt]ypecheck
@@ -27,7 +26,6 @@ markdownlint
 monorepo
 npm
 npx
-okb
 oxlint
 packageManager
 parseArgs

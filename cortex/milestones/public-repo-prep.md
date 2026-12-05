@@ -1,6 +1,6 @@
 ---
-summary: Public repo prep. Harden the repo's settings, rules and CI, and add a contributing guide and a vision discussion, before the repo goes public.
-updated: 2026-12-02
+summary: Public repo prep. Harden the repo's settings, rules and CI, and add a contributing guide and a vision discussion, for a public repo.
+updated: 2026-12-04
 ---
 
 # Public repo prep
@@ -21,3 +21,4 @@ The repo is public, the settings in [issue #1](https://github.com/alanbsmith/rep
 
 - 2026-12-02: milestone planned with the owner; a session created [epic #9](https://github.com/alanbsmith/repo-cortex/issues/9) and its issues. Integration branch: `release/public-prep`.
 - 2026-12-02: settings are set up together in GitHub, not kept as code, and the ones that work on a private repo were applied. Lesson: GitHub applies allowed-action patterns only to public repos, so that setting waits.
+- 2026-12-04: the repo is public. An audit of its history, branches and issues found no secrets.

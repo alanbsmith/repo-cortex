@@ -45,7 +45,7 @@ gh pr list --repo alanbsmith/repo-cortex --state merged --limit 20
 To see every decision at once, read each one's summary and status instead of opening the files:
 
 ```bash
-node bin/repo-cortex.js list   # or npx repo-cortex list, once published
+node bin/repo-cortex.js list   # or npx repo-cortex list
 ```
 
 ## Keeping it current

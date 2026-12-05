@@ -149,7 +149,7 @@ The first run downloads the style packages, so it needs a network connection. Er
 
 ## Repository settings
 
-The owner changes settings and rulesets directly in GitHub. The repo keeps no settings files or scripts for them. The settings limit what workflows can do and keep dependencies watched. For example, actions must be pinned to a full commit SHA, and the workflow token is read-only by default. More protections, such as secret scanning and private vulnerability reporting, can only go on once the repo is public ([issue #1](https://github.com/alanbsmith/repo-cortex/issues/1)).
+The owner changes settings and rulesets directly in GitHub. The repo keeps no settings files or scripts for them. The settings limit what workflows can do and keep dependencies watched. For example, actions must be pinned to a full commit SHA, and the workflow token is read-only by default. Only GitHub's own actions and a short list of others can run, and workflows on a fork's PR from an external contributor wait for approval. Secret scanning with push protection and private vulnerability reporting are on ([issue #1](https://github.com/alanbsmith/repo-cortex/issues/1) lists the settings).
 
 For rulesets, the owner sets these up in GitHub ([issue #2](https://github.com/alanbsmith/repo-cortex/issues/2)):
 
@@ -160,4 +160,4 @@ If you rename a CI job, tell the owner. A required check with the old name block
 
 ## Releases
 
-Not published yet; see the [Publish package prep milestone](https://github.com/alanbsmith/repo-cortex/milestone/2).
+There's no release yet. npm has only a bootstrap build, `0.1.0-bootstrap.0`, published by hand; see the [Publish package prep milestone](https://github.com/alanbsmith/repo-cortex/milestone/2).

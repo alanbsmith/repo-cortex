@@ -1,11 +1,11 @@
 ---
 summary: Where repo-cortex stands and why the current focus is the focus.
-updated: 2026-12-02
+updated: 2026-12-04
 ---
 
 # Now
 
-**Version:** 0.1.0, unreleased. The repo is private on GitHub, and its work is tracked on the [Repo Cortex board](https://github.com/users/alanbsmith/projects/5).
+**Version:** 0.1.0, unreleased. The repo is public on GitHub, and its work is tracked on the [Repo Cortex board](https://github.com/users/alanbsmith/projects/5).
 
 ## Focus
 
@@ -17,7 +17,7 @@ A Documentation milestone, for someone building a first cortex and a team keepin
 
 ## Why this order
 
-The package and the docs both point at a public repo, so it goes public first, then publishes. Docs come once the package can be installed as they'll say. Where the Canvas Kit trial fits is [still open](open-questions.md#when-does-the-canvas-kit-trial-happen): it was meant to come before publishing, so names and flags aren't locked in before a second repo tests them.
+The package and the docs both point at a public repo, so publishing comes after it. Docs come once the package can be installed as they'll say. Where the Canvas Kit trial fits is [still open](open-questions.md#when-does-the-canvas-kit-trial-happen): it was meant to come before publishing, so names and flags aren't locked in before a second repo tests them.
 
 ## Blocked or waiting
 
