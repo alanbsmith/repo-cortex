@@ -1,7 +1,7 @@
 // What the release workflow asks: what version is this, is this tag safe to release, and what are its release notes.
 // Runs as plain `node scripts/release.ts`, so it uses only erasable TypeScript and Node's built-ins.
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -10,6 +10,9 @@ const USAGE = [
   "  version        print the version from package.json",
   "  check <tag>    fail unless the tag and CHANGELOG.md are ready to release",
   "  notes <tag>    print the changelog entry as GitHub release notes",
+  "  alpha-version  print the alpha version for HEAD, like 0.2.0-alpha.7; writes nothing",
+  "  set-version <version>",
+  "                 write the version into package.json. For the release job's working copy only: never commit it",
 ].join("\n");
 
 // SemVer 2.0.0: no leading zeros in numbers, no empty prerelease or build identifiers.
@@ -173,6 +176,117 @@ export function previousTagOf(root: string, tag: string): string | null {
   return previous && STABLE_TAG.test(previous) ? previous : null;
 }
 
+const parseStable = (tag: string): [number, number, number] =>
+  tag.slice(1).split(".").map(Number) as [number, number, number];
+
+/** The highest stable `vX.Y.Z` tag reachable from `HEAD`, or null. Highest by version, not nearest in history. */
+function newestStableTag(root: string): string | null {
+  const tags = (gitOut(root, ["tag", "--merged", "HEAD", "--list", "v*"]) ?? "")
+    .split("\n")
+    .filter((tag) => STABLE_TAG.test(tag));
+  tags.sort((a, b) => {
+    const [x, y] = [parseStable(a), parseStable(b)];
+    return x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
+  });
+  return tags.at(-1) ?? null;
+}
+
+/**
+ * The version of an alpha build of `HEAD`: the next minor after the newest stable tag, then `-alpha.N`. This is
+ * a 0.x rule. Under 0.x a minor is where breaking changes go, so the next minor is the least the coming
+ * release can be; after 1.0 a breaking change needs a major, and this rule must change.
+ *
+ * `N` counts commits since the `.0` tag of that minor, not since the newest tag, so merging a patch tag such as
+ * v0.2.1 forward doesn't restart the count and repeat a published version. If that `.0` tag is missing or isn't
+ * an ancestor of `HEAD`, it fails rather than count from another tag: counting from a patch tag can give two
+ * different commits the same number, and a published alpha version must never repeat. `N` isn't zero-padded,
+ * as SemVer forbids leading zeros.
+ */
+export function alphaVersion(root: string): string {
+  const shallow = gitOut(root, ["rev-parse", "--is-shallow-repository"]);
+  if (shallow === null) {
+    fail("Can't compute the alpha version: this isn't a git repository.");
+  }
+  if (shallow !== "false") {
+    fail(
+      "Can't compute the alpha version: this is a shallow clone, which counts too few commits. Fetch the full history first.",
+    );
+  }
+  const newest = newestStableTag(root);
+  if (!newest) {
+    return fail(
+      "Can't compute the alpha version: no stable v* tag is reachable from HEAD.",
+    );
+  }
+  const [major, minor] = parseStable(newest);
+  const minorTag = `v${major}.${minor}.0`;
+  const reachable =
+    gitOut(root, [
+      "merge-base",
+      "--is-ancestor",
+      `refs/tags/${minorTag}`,
+      "HEAD",
+    ]) !== null;
+  if (!reachable) {
+    fail(
+      `Can't compute the alpha version: the newest stable tag is ${newest}, but ${minorTag} is missing or isn't an ancestor of HEAD. Fetch the tag or merge it in.`,
+    );
+  }
+  const count = gitOut(root, [
+    "rev-list",
+    "--count",
+    `refs/tags/${minorTag}..HEAD`,
+  ]);
+  if (count === null) return fail(`Can't count the commits since ${minorTag}.`);
+  return `${major}.${minor + 1}.0-alpha.${count}`;
+}
+
+/** The `[start, end)` span of the top-level `"version"` string value in JSON `text`, or null if there isn't one. */
+function versionSpan(text: string): [number, number] | null {
+  let depth = 0;
+  let key: string | null = null; // the last string at depth 1, if a `:` hasn't followed yet
+  let wantValue = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i] as string;
+    if (c === '"') {
+      let end = i + 1;
+      while (end < text.length && text[end] !== '"') {
+        end += text[end] === "\\" ? 2 : 1;
+      }
+      if (wantValue) {
+        return depth === 1 ? [i, end + 1] : null;
+      }
+      key = depth === 1 ? JSON.parse(text.slice(i, end + 1)) : null;
+      i = end;
+    } else if (c === "{" || c === "[") {
+      if (wantValue) return null;
+      depth++;
+    } else if (c === "}" || c === "]") {
+      depth--;
+      key = null;
+    } else if (c === ":") {
+      wantValue = depth === 1 && key === "version";
+      key = null;
+    } else if (c === "," || /\S/.test(c)) {
+      if (wantValue) return null;
+      key = null;
+    }
+  }
+  return null;
+}
+
+/** Rewrites only the top-level `"version"` value in `package.json`, keeping every other byte. */
+export function setVersion(root: string, version: string): void {
+  if (!SEMVER.test(version)) fail(`"${version}" is not semver.`);
+  const file = join(root, "package.json");
+  releaseVersion(root);
+  const text = readFileSync(file, "utf8");
+  const span = versionSpan(text);
+  if (!span) fail("Can't find the version in package.json.");
+  const [start, end] = span as [number, number];
+  writeFileSync(file, `${text.slice(0, start)}"${version}"${text.slice(end)}`);
+}
+
 const isRelative = (target: string): boolean =>
   !/^(?:[a-z][a-z0-9+.-]*:|\/|#)/i.test(target);
 
@@ -239,6 +353,11 @@ export function run(
       return `${needTag()} is ready to release.`;
     case "notes":
       return releaseNotes(root, needTag(), env);
+    case "alpha-version":
+      return alphaVersion(root);
+    case "set-version":
+      setVersion(root, tag ?? fail(`"set-version" needs a version.\n${USAGE}`));
+      return `Set package.json version to ${tag}.`;
     default:
       return fail(`Unknown command "${command ?? ""}".\n${USAGE}`);
   }
