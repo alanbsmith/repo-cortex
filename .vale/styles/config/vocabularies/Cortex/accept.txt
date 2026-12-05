@@ -37,3 +37,4 @@ toolset
 zizmor
 [Rr]ulesets?
 CLI
+unscoped
