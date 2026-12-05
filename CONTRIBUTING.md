@@ -160,7 +160,7 @@ For rulesets, the owner sets these up in GitHub ([issue #2](https://github.com/a
 
 - `main` takes changes only through a pull request that passes all the [checks above](#checks-that-run-on-every-pr). It can't be force-pushed or deleted. The `PR description` check isn't on the live ruleset yet: the owner adds it once it has run, because GitHub offers a check to require only after it has reported on some commit.
 - Version tags (`v*`) are restricted to the owner.
-- `prerelease/alpha` has two rulesets: one nobody can bypass that stops deletion and force pushes, and one that requires pull requests and the same checks as `main`, which the forward-merge token may bypass. See [Keeping `prerelease/alpha` up to date](#keeping-prerelease-alpha-up-to-date).
+- `prerelease/alpha` takes changes through a pull request that passes the same checks as `main`, and can't be force-pushed or deleted. The forward-merge token may bypass its ruleset. See [Keeping `prerelease/alpha` up to date](#keeping-prerelease-alpha-up-to-date).
 
 If you rename a CI job, tell the owner. A required check with the old name blocks every merge.
 
@@ -300,29 +300,16 @@ The owner does this once, in this order. The workflow can't run before steps 1 a
 
 2. **Create the token and the secret.** The workflow's pushes must start other workflows, so the default `GITHUB_TOKEN` can't be used: its pushes start no CI and no alpha. Create a fine-grained personal access token (Settings > Developer settings > Personal access tokens > Fine-grained tokens) for this repository only, with **Contents**, **Pull requests** and **Workflows** each set to read and write. **Workflows** is needed because a push that changes anything under `.github/workflows/` is rejected without it. A GitHub App installation token isn't an option: it expires after an hour, and a stored secret can't renew it. A fine-grained token expires too, at the date you choose (GitHub allows up to a year), so put the date in a calendar. After it expires, runs fail at the checkout with an authentication error. Make a new token and set the secret again. Save it as a secret of the environment, not of the repository, in Settings > Environments > forward-merge > Add environment secret, named `FORWARD_MERGE_TOKEN`, or run `gh secret set FORWARD_MERGE_TOKEN --env forward-merge --repo alanbsmith/repo-cortex`. The run fails with a message that names the secret when it is empty. The token acts as its owner, so the owner's repository admin role is the actor that needs the bypass in step 4.
 3. **Allow the branch in the `release` environment**, as [The `release` environment](#the-release-environment) says. The first push to `prerelease/alpha` starts the Release workflow, so the branch must be allowed first.
-4. **Create the two [rulesets](#the-two-rulesets)** below, with the owner.
+4. **Create the [ruleset](#the-ruleset)** below, with the owner.
 5. **Create the branch from `main`:** `git push origin origin/main:refs/heads/prerelease/alpha`, or run `gh api --method POST repos/alanbsmith/repo-cortex/git/refs -f ref=refs/heads/prerelease/alpha -f sha="$(git rev-parse origin/main)"`. Its first push starts the Release workflow, which then waits for the owner's approval in the `release` environment. Don't create the branch before `v0.1.0` is published, or that run fails in Verify.
 
 Check that merge commits are allowed in Settings > General > Pull Requests. They are today: merge commits, squash merging and rebase merging are all on, so no change is needed. The forward-merge workflow pushes its merge directly and doesn't depend on the setting, but resolving a conflict pull request does.
 
-#### The two rulesets
+#### The ruleset
 
-Two rulesets protect the branch, because a bypass actor skips every rule in its own ruleset, the force-push rule included. History must only grow even for the token, since an alpha's number is a commit count. The rules that must never be skipped therefore sit in a ruleset with no bypass actors, and the token's bypass sits on the other one.
+One ruleset protects the branch. Its bypass covers every rule in it, so the token, and the owner, could still force-push or delete the branch. Don't: an alpha's number is a commit count, so rewriting the branch makes a later alpha reuse a number, and npm refuses to publish a version twice. The Release run then fails until the count passes the last published number.
 
-**History only grows.** In Settings > Rules > Rulesets > New ruleset > New branch ruleset: name it `prerelease/alpha history`, set Enforcement status to **Active** and leave **Bypass list** empty. Under Target branches, choose Add target > Include by pattern and enter `prerelease/alpha`. Tick **Restrict deletions** and **Block force pushes**, and nothing else. Or run:
-
-```bash
-echo '{
-  "name": "prerelease/alpha history",
-  "target": "branch",
-  "enforcement": "active",
-  "conditions": {"ref_name": {"include": ["refs/heads/prerelease/alpha"], "exclude": []}},
-  "bypass_actors": [],
-  "rules": [{"type": "deletion"}, {"type": "non_fast_forward"}]
-}' | gh api --method POST repos/alanbsmith/repo-cortex/rulesets --input -
-```
-
-**Pull requests and checks.** Create another branch ruleset named `prerelease/alpha`, Active, with the same target. Add the token's actor to the **Bypass list**, with **Always** allow (the Repository admin role, since the token acts as the owner from [step 2](#setup)). Tick **Require a pull request before merging** with 0 required approvals and only **Merge** as the allowed merge method (merge commits keep a milestone's history intact), then **Require status checks to pass** with **Require branches to be up to date before merging** off, and add the same checks as `main` will have (from GitHub Actions): Typecheck, Lint, Test, Docs, Node 24 runtime, Workflow security, Commit messages, PR title and PR description. Or run the command below. Repository role 5 is Repository admin, and `integration_id` 15368 is GitHub Actions.
+In Settings > Rules > Rulesets > New ruleset > New branch ruleset: name it `prerelease/alpha`, set Enforcement status to **Active**, and under Target branches choose Add target > Include by pattern and enter `prerelease/alpha`. Add the token's actor to the **Bypass list**, with **Always** allow (the Repository admin role, since the token acts as the owner from [step 2](#setup)). Tick **Restrict deletions**, **Block force pushes** and **Require a pull request before merging** with 0 required approvals and only **Merge** as the allowed merge method (merge commits keep a milestone's history intact), then **Require status checks to pass** with **Require branches to be up to date before merging** off, and add the same checks as `main` will have (from GitHub Actions): Typecheck, Lint, Test, Docs, Node 24 runtime, Workflow security, Commit messages, PR title and PR description. Or run the command below. Repository role 5 is Repository admin, and `integration_id` 15368 is GitHub Actions.
 
 ```bash
 echo '{
@@ -332,6 +319,8 @@ echo '{
   "conditions": {"ref_name": {"include": ["refs/heads/prerelease/alpha"], "exclude": []}},
   "bypass_actors": [{"actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "always"}],
   "rules": [
+    {"type": "deletion"},
+    {"type": "non_fast_forward"},
     {"type": "pull_request", "parameters": {
       "required_approving_review_count": 0,
       "dismiss_stale_reviews_on_push": false,
@@ -361,11 +350,11 @@ echo '{
 
 Keep the check names in step with `main`'s ruleset: a renamed job blocks every merge into the branch, too.
 
-Check the result, which only reads. The first command should list both rulesets, and the second `bypass_actors: []` for the history one:
+Check the result, which only reads. The first command should list the ruleset, and the second its four rules and the one bypass actor:
 
 ```bash
 gh api repos/alanbsmith/repo-cortex/rulesets --jq '.[] | "\(.id)\t\(.name)"'
-gh api repos/alanbsmith/repo-cortex/rulesets/<id of prerelease/alpha history> --jq '{rules: [.rules[].type], bypass_actors}'
+gh api repos/alanbsmith/repo-cortex/rulesets/<id of prerelease/alpha> --jq '{rules: [.rules[].type], bypass_actors}'
 ```
 
 ### Dry run, step by step
