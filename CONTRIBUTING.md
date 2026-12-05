@@ -161,3 +161,28 @@ If you rename a CI job, tell the owner. A required check with the old name block
 ## Releases
 
 There's no release yet. npm has only a bootstrap build, `0.1.0-bootstrap.0`, published by hand; see the [Publish package prep milestone](https://github.com/alanbsmith/repo-cortex/milestone/2).
+
+### What the versions mean
+
+The version follows [Semantic Versioning](https://semver.org). The public surface is what a script, a CI job or a cortex can depend on. [Decision 0012](cortex/decisions/0012-say-what-counts-as-a-breaking-change.md) has the reasons.
+
+A change is **breaking** when something that worked can stop working with no edit:
+
+- A command or flag is removed or renamed, its default changes, its meaning changes, or input it accepted is now a usage error.
+- An exit code (`0` ok, `1` the check failed, `2` a usage error, `70` a bug) changes its meaning, or a command exits nonzero where it exited `0`. A check-rule change, as classed below, doesn't count here.
+- A field in the `--json` output of `check` or `list` is removed, renamed or changes type, or a `kind` value is removed. A script reads these by name.
+- `init` or `decision` renames or removes a file, a front matter key or a heading that `check` or the skill needs, because the check then fails on a cortex that was fine.
+- `snippet` drops or changes a command or path that a repo's agent instructions rely on. A repo pastes the paragraph once, so this breaks it without touching a file, key or heading.
+- The front matter reader reads a valid, existing file differently or stops reading something it read, or `check` requires a new key or structure.
+- The CLI behavior that the installed `build-cortex` skill's commands invoke changes. Updating the package can't change an installed copy of the skill, so the CLI is what it depends on.
+- `engines.node` goes up, whatever the reason.
+
+These are **minor**: a new command, flag, `--json` field or `kind` value; a new file or section in what `init` writes; an optional front matter key; steps added to the skill; a lower Node floor; and any change to the check's rules that can fail a cortex that passed. That means a new rule, a stricter rule, a warning that becomes an error, or a missed problem now caught.
+
+These are **patches**: a bug fix, a false positive fixed, a parsing fix when every supported file still reads the same, and reworded help, messages, templates, snippet or skill text. The wording of a `message` and the line numbers in the output aren't part of the surface.
+
+A rule change is minor, not breaking, even though it can turn a green CI run red. `check` only covers what every cortex shares ([decision 0005](cortex/decisions/0005-check-only-what-every-cortex-shares.md)), and flagging each new rule as breaking would bury the changes that break a script. In return, every change that can make a passing CI fail goes under `Check` in the changelog and in the release notes. Ordinary warnings fail only under `--strict`, and `(info)` warnings never fail. An ordinary warning that is new or stricter matters only to a repo that runs `--strict`.
+
+In npm, `^0.2.0`, `~0.2.0` and `0.2` all mean `>=0.2.0 <0.3.0`. While the version is 0.x, that range already holds back a minor's new rules, and a patch never adds one.
+
+**What 0.x promises:** a patch release never changes the surface, so it's safe to take. A minor release may break it. Each break is marked with `!` in the PR title, named under Breaking Changes in the PR and listed in the changelog. A prerelease may change anything before its stable release. What 1.0 needs is still open; see [cortex/open-questions.md](cortex/open-questions.md#what-does-10-mean).
