@@ -1,11 +1,16 @@
 ---
 summary: Questions that are undecided or deliberately deferred, why, and what would reopen each.
-updated: 2026-12-02
+updated: 2026-12-04
 ---
 
 # Open questions
 
 One entry per question. When one is settled, write a decision in [decisions/](decisions/) and delete the entry here. Each entry says why it's open and what would reopen it, so a session knows when to bring it up and when to leave it alone.
+
+## What does 1.0 mean?
+
+- **Why it's open:** nothing in the cortex defines it. The Publish package prep milestone covers 0.1.0 only.
+- **Reopen when:** 0.1.0 is out and the next milestone is planned, or the Canvas Kit trial shows which names and flags are settled.
 
 ## When does the Canvas Kit trial happen?
 

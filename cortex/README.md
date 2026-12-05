@@ -12,6 +12,7 @@ The cortex holds the **why** behind repo-cortex: why it's built this way, why th
 | You need                                        | Look in                                                                                                                                                       |
 | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | What we're building and how to use it           | [The package README](../README.md)                                                                                                                            |
+| What it's for, its goals and non-goals          | [The vision discussion](https://github.com/alanbsmith/repo-cortex/discussions/26)                                                                             |
 | What's planned, in progress or done             | The [Repo Cortex board](https://github.com/users/alanbsmith/projects/5) and the [issues](https://github.com/alanbsmith/repo-cortex/issues), read live (below) |
 | How to set up, run the commands and submit work | [CONTRIBUTING.md](../CONTRIBUTING.md)                                                                                                                         |
 | The module map and code conventions             | [CLAUDE.md](../CLAUDE.md)                                                                                                                                     |

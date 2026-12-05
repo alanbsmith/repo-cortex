@@ -110,7 +110,7 @@ It checks shape and freshness, not truth. A repo with its own docs drift check s
 
 ## Project links
 
-- **Vision:** a discussion about what repo-cortex is for isn't posted yet. Its link will go here.
+- **Vision:** [what we're building and why](https://github.com/alanbsmith/repo-cortex/discussions/26), a pinned discussion. Check a plan or a pull request against it.
 - **Contributing:** [CONTRIBUTING.md](CONTRIBUTING.md) says how to set up, change and submit work, and how the project is run.
 - **Reasons:** [cortex/](cortex/README.md) is this project's own cortex.
 - **Security:** please report a vulnerability privately, not in a public issue. [SECURITY.md](SECURITY.md) says how.
