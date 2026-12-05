@@ -160,6 +160,41 @@ describe("links, paths and the index", () => {
     expect(fails(warnings, true)).toBe(false);
   });
 
+  test("a superseded decision's moved paths and outside links aren't reported, but its links inside the cortex are", () => {
+    const root = makeRepo({ git: false });
+    write(
+      root,
+      "cortex/decisions/0002-a.md",
+      decision("0002", { supersedes: '"0001"' }),
+    );
+    write(
+      root,
+      D1,
+      read(root, D1).replace(
+        "status: accepted",
+        'status: superseded\nsuperseded-by: "0002"',
+      ),
+    );
+    append(
+      root,
+      D1,
+      "\nOld `src/old.js`, [code](../../src/old.js) and [a decision](0009-gone.md).\n",
+    );
+    expect(run(root).map((p) => `${p.kind}: ${p.message}`)).toEqual([
+      "link: The link to 0009-gone.md goes nowhere.",
+    ]);
+
+    // While the replacement is only proposed, the old decision still stands, so its paths are checked.
+    write(
+      root,
+      "cortex/decisions/0002-a.md",
+      decision("0002", { supersedes: '"0001"', status: "proposed" }),
+    );
+    expect(kinds(run(root), "warning")).toEqual(
+      expect.arrayContaining([`link:${D1}`, `path:${D1}`]),
+    );
+  });
+
   test("valid Markdown links resolve: anchors with underscores, root-relative, angle brackets, parentheses; a % doesn't crash", () => {
     const root = makeRepo({ git: false });
     write(
