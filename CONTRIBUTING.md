@@ -265,8 +265,45 @@ The owner does this once, in this order. Step 2 is already done for this package
    git checkout -- package.json
    ```
 
-3. Set up the `release` environment in GitHub ([issue #17](https://github.com/alanbsmith/repo-cortex/issues/17)), and run a [dry run](#dry-run-step-by-step).
+3. Set up the [`release` environment](#the-release-environment) in GitHub, and run a [dry run](#dry-run-step-by-step).
 4. On npmjs.com, open the package's Settings > Trusted Publisher > GitHub Actions. Use owner `alanbsmith`, repository `repo-cortex`, workflow filename `release.yml` and environment `release`. Tick **Allow npm publish** only. Or run `npm trust github repo-cortex --file release.yml --repo alanbsmith/repo-cortex --env release --allow-publish` (check `npm trust --help` first). The fields are case-sensitive, and npm doesn't check them when you save. npm expires a trusted publisher that has no successful publish within 2 days, so do this step last and push the tag the same day.
 5. After the release is on npm, run `npm deprecate "repo-cortex@0.1.0-bootstrap.0" "Superseded by 0.1.0"`. Then, in Settings > Publishing access, choose "Require two-factor authentication and disallow tokens". Trusted publishing keeps working.
 
 Provenance needs a public source repository, so the repo must be public before the first release.
+
+### The `release` environment
+
+The Publish job names `environment: release`, and this environment is the real guard on publishing. npm's trusted publisher checks the repository, the workflow file and the environment name, but not the branch or tag. Without a limit on the environment, anyone who can push a branch could edit `release.yml` there, run it, and publish with valid provenance. So the environment does two things:
+
+- It allows only version tags (`v*`), so a workflow run from a branch can't use it. The `v*` tag ruleset (see [Repository settings](#repository-settings)) then limits who can create a release tag.
+- It requires the owner to approve a run before the Publish job starts. This stops anyone who isn't an administrator of the repo. An administrator (today only the owner) can bypass the review and start the job without approval, because the setup below leaves bypass on.
+
+GitHub creates a missing environment with no protection the first time a workflow names it, so set this up before the dry run and the first tag. The setup is:
+
+- Deployment branches and tags: **Selected branches and tags**, which the API calls `deployment_branch_policy` `{"protected_branches": false, "custom_branch_policies": true}`.
+- One allowed ref: the tag pattern `v*`. No branch is allowed.
+- Required reviewer: the owner (`alanbsmith`), with "Allow administrators to bypass" left on and `prevent_self_review` off, so a solo owner can approve their own release. To make approval strict for administrators too, clear **Allow administrators to bypass configured protection rules** in the environment's settings. The REST `PUT` has no field for it.
+
+GitHub may refuse required reviewers and ref limits on a private repository, so make the repo public first. A refusal shows up as an error from the commands below.
+
+**In GitHub:** open Settings > Environments > New environment, and name it `release`. Tick **Required reviewers**, add the owner, leave **Prevent self-review** off, and save. Under **Deployment branches and tags**, choose **Selected branches and tags**, then Add deployment branch or tag rule, set the type to **Tag**, enter `v*` and save.
+
+**With the GitHub CLI:** run these in a signed-in `gh`, from any directory. They work in bash and fish. The user id `4818182` is the owner's; `gh api users/alanbsmith --jq .id` shows it.
+
+```bash
+echo '{"deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}, "prevent_self_review": false, "reviewers": [{"type": "User", "id": 4818182}]}' | gh api --method PUT repos/alanbsmith/repo-cortex/environments/release --input -
+gh api --method POST repos/alanbsmith/repo-cortex/environments/release/deployment-branch-policies -f name='v*' -f type=tag
+```
+
+Each allowed ref is one more `POST` with its `name` and `type` (`tag` or `branch`). Don't add any other. An extra ref opens a path to publishing.
+
+Check the result, which only reads. It should print exactly one line, `tag	v*`:
+
+```bash
+gh api repos/alanbsmith/repo-cortex/environments/release/deployment-branch-policies --paginate --jq '.branch_policies[] | "\(.type)\t\(.name)"'
+gh api repos/alanbsmith/repo-cortex/environments/release --jq '.protection_rules'
+```
+
+The second command lists the `required_reviewers` rule with the owner and `prevent_self_review: false`, and a `branch_policy` rule.
+
+If the first command lists any ref other than `v*`, delete it in Settings > Environments > release, and run the command again. Do this before configuring npm trust.
