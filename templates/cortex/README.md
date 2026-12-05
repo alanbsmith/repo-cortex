@@ -68,12 +68,12 @@ gh project item-list {{project}} --owner {{owner}} --format json --limit 200
 To see every decision at once, read each one's summary and status instead of opening the files:
 
 ```bash
-npx repo-cortex list{{dirFlag}}
+{{cli}} list{{dirFlag}}
 ```
 
 ## Keeping it current
 
-- **A decision's text is never edited.** Record a change of mind as a new decision with `supersedes:` (`npx repo-cortex decision "<title>" --supersedes <number>{{dirFlag}}`). Only two things on an old decision may change: typo fixes, and its front matter, where it gets `status: superseded` and `superseded-by:` once the new decision is accepted.
+- **A decision's text is never edited.** Record a change of mind as a new decision with `supersedes:` (`{{cli}} decision "<title>" --supersedes <number>{{dirFlag}}`). Only two things on an old decision may change: typo fixes, and its front matter, where it gets `status: superseded` and `superseded-by:` once the new decision is accepted.
 - **Every other file is rewritten in place.** Update its `updated:` date. Git history is its record of changes.
 - **Undecided goes in open-questions.md.** When a question is settled, write the decision and delete the entry.
 - **Never invent a reason.** If nobody knows why something was chosen, the decision says so, or the question goes in open-questions.md.
@@ -82,7 +82,7 @@ npx repo-cortex list{{dirFlag}}
 <!-- if:public -->
 - **This repo is public.** Write nothing here you wouldn't put in a PR description.<!-- if:related --> Check [related-projects.md](related-projects.md) before you describe another project.<!-- endif:related -->
 <!-- endif:public -->
-- **Check it.** `npx repo-cortex check{{dirFlag}}` finds broken links, moved paths, missing front matter and a stale `now.md`.
+- **Check it.** `{{cli}} check{{dirFlag}}` finds broken links, moved paths, missing front matter and a stale `now.md`.
 
 ### Front matter
 

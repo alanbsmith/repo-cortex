@@ -34,6 +34,8 @@ npx repo-cortex skill
 
 The skill goes into `.claude/skills/`. Use `--global` to install it into `~/.claude/skills/` instead. For another agent that reads skills, copy the installed `build-cortex` folder to where it looks for them.
 
+The installed skill calls `npx repo-cortex@0.1`, not bare `npx repo-cortex`, with the range of the version that installed it, so a later release with different commands can't break it. The commands in the files `init` writes and in the `snippet` paragraph are pinned the same way. To update an installed skill, run `npx repo-cortex@latest skill --force`. A prerelease pins its exact version.
+
 Then start a session in your repo and ask:
 
 > Build a cortex for this repo.

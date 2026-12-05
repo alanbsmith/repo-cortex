@@ -15,4 +15,4 @@ links: ["README.md"]
 
 **Weighed:** putting the reasons in the agent instructions file, which loads in every session and would grow with every decision; and a wiki or docs site, which sits outside code review and drifts from the code.
 
-**Consequences:** sessions that plan start at `{{dir}}/README.md`. Each session that moves the focus or makes a decision updates the cortex before it ends, and `npx repo-cortex check{{dirFlag}}` keeps it honest.
+**Consequences:** sessions that plan start at `{{dir}}/README.md`. Each session that moves the focus or makes a decision updates the cortex before it ends, and `{{cli}} check{{dirFlag}}` keeps it honest.

@@ -30,6 +30,7 @@ const ALLOWLIST = [
   "dist/init.js",
   "dist/list.js",
   "dist/package-dir.js",
+  "dist/pin.js",
   "dist/repo.js",
   "dist/skill.js",
   "dist/template.js",

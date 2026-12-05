@@ -9,6 +9,7 @@ import {
 } from "./template.ts";
 import { decisionNumber, decisionsDir } from "./decision-model.ts";
 import { UsageError } from "./errors.ts";
+import { pinnedCli } from "./pin.ts";
 import { DEFAULT_DIR, originRepo, toPosix, today } from "./repo.ts";
 
 export interface InitOptions {
@@ -22,6 +23,8 @@ export interface InitOptions {
   related?: boolean;
   force?: boolean;
   date?: string;
+  /** The CLI version the written commands pin. Defaults to this package's. */
+  version?: string;
 }
 
 export interface InitResult {
@@ -52,6 +55,7 @@ export function init(opts: InitOptions): InitResult {
   const vars: TemplateVars = {
     dir,
     dirFlag: dirFlag(dir),
+    cli: pinnedCli(opts.version),
     date: opts.date ?? today(),
     repo,
     owner,
@@ -114,5 +118,9 @@ function templateFiles(abs: string, base = abs): string[] {
 }
 
 /** The paragraph to add to CLAUDE.md or AGENTS.md. */
-export const snippet = (dir: string): string =>
-  render(readTemplate("snippet.md"), { dir, dirFlag: dirFlag(dir) });
+export const snippet = (dir: string, version?: string): string =>
+  render(readTemplate("snippet.md"), {
+    dir,
+    dirFlag: dirFlag(dir),
+    cli: pinnedCli(version),
+  });
