@@ -1,6 +1,6 @@
 ---
 summary: The installed skill and the files init and snippet write name npx repo-cortex@<range>, the minor in 0.x and the major from 1.0, or the exact version for a prerelease.
-status: proposed
+status: accepted
 decided-by: owner, on a recommendation
 date: 2026-12-04
 updated: 2026-12-04

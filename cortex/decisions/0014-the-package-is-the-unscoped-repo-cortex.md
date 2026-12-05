@@ -1,7 +1,7 @@
 ---
 summary: Publish one unscoped package, repo-cortex, and reserve the @repo-cortex npm org for a possible second package.
 links: ["../../package.json"]
-status: proposed
+status: accepted
 decided-by: owner, on a recommendation
 date: 2026-12-04
 updated: 2026-12-04

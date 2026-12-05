@@ -1,7 +1,7 @@
 ---
 summary: Once alphas exist, milestone work lands on prerelease/alpha, and main is merged forward into it, so each milestone can be installed as an alpha before it is stable.
 links: ["../../.github/workflows/forward-merge.yml", "../../.github/workflows/release.yml", "../../CONTRIBUTING.md"]
-status: proposed
+status: accepted
 decided-by: owner, on a recommendation
 date: 2026-12-04
 updated: 2026-12-04

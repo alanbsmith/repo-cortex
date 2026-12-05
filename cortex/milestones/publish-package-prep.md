@@ -1,6 +1,6 @@
 ---
 summary: Publish package prep. npm trusted publishing, a changelog, stable and alpha releases from CI, ending with 0.1.0 on npm.
-updated: 2026-12-04
+updated: 2026-12-05
 ---
 
 # Publish package prep
@@ -21,3 +21,4 @@ It follows Public repo prep, because provenance and the package's links point at
 
 - 2026-12-02: milestone planned with the owner; a session created [epic #23](https://github.com/alanbsmith/repo-cortex/issues/23) and its issues. Integration branch: `release/publish-prep`. After it, milestone work lands on `prerelease/alpha`.
 - 2026-12-04: work runs as one parent session that sends each issue to a Sonnet session and has a second model review it. Merged #11 (proposed [decision 0014](../decisions/0014-the-package-is-the-unscoped-repo-cortex.md), the unscoped name) and #10 (proposed [decision 0013](../decisions/0013-say-what-counts-as-a-breaking-change.md): a new or stricter check rule is minor, called out under `Check`). The review of #10 caught that `~0.x.0` and `^0.x.0` are the same range in npm.
+- 2026-12-05: merged #12–#21 into `release/publish-prep`, each reviewed by a second model before merging. Merged `main` in (#30 brought its own decision 0012), so this milestone's decisions became 0013–0016, and the owner accepted all four. Reviews caught real bugs before merge: a tarball allowlist broken by a sibling branch, changelog and release-check parsers fooled by headings and fences, an alpha number that could repeat, and a forward-merge token any branch could read.

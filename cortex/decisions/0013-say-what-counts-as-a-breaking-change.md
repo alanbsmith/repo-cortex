@@ -1,6 +1,6 @@
 ---
 summary: Breaking means a command, flag, exit code, JSON field, structural requirement, the CLI behavior the skill calls, or the Node floor changes so that something that worked can stop working. A new or stricter check rule is minor, called out under Check in the release notes. 0.x puts breaking changes in minor releases.
-status: proposed
+status: accepted
 decided-by: owner, on a recommendation
 date: 2026-12-04
 updated: 2026-12-04
