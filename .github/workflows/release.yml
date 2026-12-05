@@ -2,8 +2,12 @@
 #
 # Triggers:
 #   - Pushing a `v*` tag (`git tag -a v0.1.0 -m "v0.1.0" && git push origin v0.1.0`) is a real release.
+#   - Pushing to `prerelease/alpha` publishes an alpha (like 0.2.0-alpha.7) under the `alpha` dist-tag. It needs no
+#     changelog entry and creates no tag and no GitHub release. The version comes from `release.ts alpha-version`
+#     and is applied to the working copy only; it is never committed.
 #   - Running it by hand (workflow_dispatch) with `dry-run` on, the default, goes through every step except the
-#     publish and the GitHub release. With `dry-run` off it is a real release, and only from a tag.
+#     publish and the GitHub release. With `dry-run` off it is a real release, and only from a `v*` tag or the
+#     `prerelease/alpha` branch.
 #
 # No npm token is stored anywhere. The publish job uses npm's trusted publishing: GitHub issues an identity token
 # for this repository, this workflow file and the `release` environment, and npm accepts it from the trusted
@@ -15,6 +19,7 @@ name: Release
 on:
   push:
     tags: ["v*"]
+    branches: [prerelease/alpha]
   workflow_dispatch:
     inputs:
       dry-run:
@@ -25,9 +30,11 @@ on:
 # Nothing by default; each job asks for what it needs.
 permissions: {}
 
-# Two releases never run at once, and one that has started is never cancelled.
+# Two releases never run at once, and one that has started is never cancelled. `queue: max` lets every waiting run
+# queue, so a release waiting for approval isn't replaced by a newer push or dry run.
 concurrency:
   group: release
+  queue: max
   cancel-in-progress: false
 
 jobs:
@@ -42,11 +49,12 @@ jobs:
       version: ${{ steps.release.outputs.version }}
       tag: ${{ steps.release.outputs.tag }}
       dry-run: ${{ steps.release.outputs.dry-run }}
+      alpha: ${{ steps.release.outputs.alpha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # The commit-on-main check and the release notes need history and tags.
+          # The commit-on-main check, the release notes and the alpha version need history and tags.
           fetch-depth: 0
       - uses: $/.github/actions/setup
         with:
@@ -65,16 +73,26 @@ jobs:
             dry_run="$INPUT_DRY_RUN"
           fi
 
-          if [ "$dry_run" != "true" ] && [ "$REF_TYPE" != "tag" ]; then
-            echo "::error::A real release runs from a version tag. Run it from a tag, or leave dry-run on."
+          alpha=false
+          if [ "$REF_TYPE" = "branch" ] && [ "$REF_NAME" = "prerelease/alpha" ]; then
+            alpha=true
+          fi
+
+          if [ "$dry_run" != "true" ] && [ "$REF_TYPE" != "tag" ] && [ "$alpha" != "true" ]; then
+            echo "::error::A real release runs from a version tag or the prerelease/alpha branch. Run it from one of them, or leave dry-run on."
             exit 1
           fi
 
-          version="$(node scripts/release.ts version)"
-          if [ "$REF_TYPE" = "tag" ]; then
+          if [ "$alpha" = "true" ]; then
+            # An alpha has no tag and no changelog entry, and its version is computed from the history.
+            version="$(node scripts/release.ts alpha-version)"
+            tag=""
+          elif [ "$REF_TYPE" = "tag" ]; then
+            version="$(node scripts/release.ts version)"
             tag="$REF_NAME"
           else
             # A dry run from a branch checks the release the package.json version would make.
+            version="$(node scripts/release.ts version)"
             tag="v$version"
           fi
 
@@ -90,12 +108,15 @@ jobs:
             fi
           fi
 
-          node scripts/release.ts check "$tag"
+          if [ "$alpha" != "true" ]; then
+            node scripts/release.ts check "$tag"
+          fi
 
           {
             echo "version=$version"
             echo "tag=$tag"
             echo "dry-run=$dry_run"
+            echo "alpha=$alpha"
           } >> "$GITHUB_OUTPUT"
 
   # The same checks as every pull request, on the commit being released.
@@ -129,20 +150,31 @@ jobs:
       - uses: $/.github/actions/setup
         with:
           cache: ""
-      - name: Pack and write the release notes
+      # The version is edited in this checkout only and never committed. The packaging tests then run against it.
+      - name: Apply the alpha version and run the packaging tests
+        if: needs.verify.outputs.alpha == 'true'
+        run: |
+          node scripts/release.ts set-version "$VERSION"
+          pnpm exec vitest run test/package.test.ts
+      - name: Pack
+        run: pnpm pack --pack-destination tarballs
+      # An alpha has no GitHub release, so no notes.
+      - name: Write the release notes
+        if: needs.verify.outputs.alpha != 'true'
         env:
           GITHUB_REPOSITORY: ${{ github.repository }}
-        run: |
-          pnpm pack --pack-destination tarballs
-          node scripts/release.ts notes "$TAG" > tarballs/release-notes.md
+        run: node scripts/release.ts notes "$TAG" > tarballs/release-notes.md
       # npm lists the files it would publish, which is the check a dry run is for. It doesn't exchange a token.
       - name: Dry-run the publish
         if: needs.verify.outputs.dry-run == 'true'
         run: |
-          # Tag releases are stable only (release.ts check rejects a prerelease tag). The prerelease branches here
-          # and below serve the alpha publishing that runs this workflow with a computed version.
+          # Tag releases are stable only (release.ts check rejects a prerelease tag), so only an alpha has a
+          # prerelease version. An alpha goes under the `alpha` tag, so it can never become `latest`.
           tag_flag=()
-          case "$VERSION" in *-*) tag_flag=(--tag next) ;; esac
+          case "$VERSION" in
+            *-alpha.*) tag_flag=(--tag alpha) ;;
+            *-*) echo "::error::$VERSION is a prerelease that isn't an alpha."; exit 1 ;;
+          esac
           npm publish ./tarballs/*.tgz --access public --dry-run "${tag_flag[@]}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -189,21 +221,25 @@ jobs:
             echo "repo-cortex@$VERSION is already on npm. Skipping the publish."
             exit 0
           fi
+          # An alpha goes under the `alpha` tag, so it can never become `latest`.
           tag_flag=()
-          case "$VERSION" in *-*) tag_flag=(--tag next) ;; esac
+          case "$VERSION" in
+            *-alpha.*) tag_flag=(--tag alpha) ;;
+            *-*) echo "::error::$VERSION is a prerelease that isn't an alpha."; exit 1 ;;
+          esac
           # The ./ matters: npm reads `tarballs/x.tgz` as a GitHub shorthand.
           npm publish "./tarballs/repo-cortex-$VERSION.tgz" --access public --provenance "${tag_flag[@]}"
 
   github-release:
     name: GitHub release
     needs: [verify, pack, publish]
-    if: needs.verify.outputs.dry-run != 'true'
+    # An alpha makes no GitHub release and no tag.
+    if: needs.verify.outputs.dry-run != 'true' && needs.verify.outputs.alpha != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write # creates the GitHub release
     env:
-      VERSION: ${{ needs.verify.outputs.version }}
       TAG: ${{ needs.verify.outputs.tag }}
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -223,6 +259,4 @@ jobs:
             echo "$TAG already has a GitHub release. Nothing to do."
             exit 0
           fi
-          prerelease_flag=()
-          case "$VERSION" in *-*) prerelease_flag=(--prerelease) ;; esac
-          gh release create "$TAG" tarballs/*.tgz --verify-tag --title "$TAG" --notes-file tarballs/release-notes.md "${prerelease_flag[@]}"
+          gh release create "$TAG" tarballs/*.tgz --verify-tag --title "$TAG" --notes-file tarballs/release-notes.md

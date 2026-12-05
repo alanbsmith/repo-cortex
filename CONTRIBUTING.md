@@ -221,17 +221,35 @@ In npm, `^0.2.0`, `~0.2.0` and `0.2` all mean `>=0.2.0 <0.3.0`. While the versio
 
    If other changes merged after the release PR, tag the merge commit SHA of the release PR instead of `origin/main`.
 
-A tag release is always a stable version, and `release.ts check` rejects a prerelease tag. The workflow's prerelease branches (`--tag next`, `--prerelease`) are for alpha publishing, which a later change adds.
+A tag release is always a stable version, and `release.ts check` rejects a prerelease tag. Alphas are published from a branch instead (see [Alpha releases](#alpha-releases)).
 
 Pushing the tag runs the Release workflow. It works in this order:
 
 1. **Verify** refuses the run unless the tag's commit is on `main` and `release.ts check` passes.
 2. **CI** runs the same checks as a pull request on that commit.
 3. **Pack** builds the tarball once and writes the release notes from the changelog. It uploads both as an artifact.
-4. **Publish to npm** waits for the `release` environment, then publishes that tarball with provenance. A prerelease version goes out under the `next` tag. If the version is already on npm, it skips the step, so a rerun is safe.
+4. **Publish to npm** waits for the `release` environment, then publishes that tarball with provenance. If the version is already on npm, it skips the step, so a rerun is safe.
 5. **GitHub release** creates the release from the same tarball and notes. It stops if the release exists. It fails on a draft left by an interrupted run: delete the draft and rerun the job.
 
 If a job fails, fix the cause and rerun the failed jobs. Don't move the tag after a publish.
+
+### Alpha releases
+
+Every push to the `prerelease/alpha` branch publishes an alpha, so a milestone can be tried (`npx repo-cortex@alpha`) before it is stable. It is the same Release workflow, with no tag and no GitHub release:
+
+- **Version.** `node scripts/release.ts alpha-version` prints it without writing anything: the next minor after the newest stable tag, then `-alpha.N`, where `N` counts the commits since the `X.Y.0` tag of the newest stable tag's minor. The newest stable tag is the highest one reachable from the branch. With `v0.1.0` as that tag, a branch with no commits since it gives `0.2.0-alpha.0`, then `0.2.0-alpha.1`, and so on. It needs the full history, so it fails in a shallow clone. It also fails, instead of repeating a version, when the newest stable tag's `X.Y.0` tag is missing or isn't an ancestor of `HEAD`. It fails too when there is no stable tag yet, so the first alpha can only come after `v0.1.0`.
+- **No changelog entry, no tag.** Verify skips the changelog check and the commit-on-`main` check. Pack applies the version to its checkout with `release.ts set-version`, runs the packaging tests against it (`test/package.test.ts`) and packs. The change is never committed, so `package.json` on the branch keeps its stable version.
+- **The `alpha` dist-tag.** Publish passes `--tag alpha` for every `-alpha.` version, so an alpha never becomes `latest`. It keeps `--provenance`, and skips a version that is already on npm.
+- **No GitHub release.** The GitHub release job is skipped. Nothing is tagged, because a tag on the branch would be mistaken for a stable release.
+- **Approval.** An alpha uses the same `release` environment as a stable release, so the owner approves each alpha publish unless they decide otherwise (see [The `release` environment](#the-release-environment)).
+
+Never rewrite the branch (no force push, no history rewrite). A rewrite changes the commit count, so it can give a published alpha number to different code, and npm never lets a version be reused. Merge into it instead.
+
+To try the workflow without publishing, run it by hand on the branch with `dry-run` on. A real run by hand is allowed from a `v*` tag or the `prerelease/alpha` branch only. A push to any other branch doesn't start the workflow.
+
+To make a stable release from the branch, merge it into `main` with a merge commit, not a squash, so `main` keeps the branch's history. Then write the changelog entry, merge that to `main` and cut the release as in [Cutting a release](#cutting-a-release).
+
+The first alpha needs the branch and the settings that go with it, which are set up separately (issue #20): the branch itself, the forward merge from `main` and the rulesets. It also needs the `prerelease/alpha` allowed ref in [The `release` environment](#the-release-environment), and `v0.1.0` published.
 
 ### Dry run, step by step
 
@@ -241,11 +259,13 @@ A dry run goes through everything except the publish and the GitHub release. Try
 2. Choose the branch or tag to run it on, and leave `dry-run` on. Or run `gh workflow run release.yml --ref <ref> -f dry-run=true`.
 3. Wait for Verify, CI and Pack. The Publish and GitHub release jobs are skipped.
 4. In the Pack job's log, read the file list that `npm publish --dry-run` prints. It's what the package would contain.
-5. Download the `tarballs` artifact from the run. Read `release-notes.md` as the GitHub release would show it.
+5. Download the `tarballs` artifact from the run. For a stable dry run, read `release-notes.md` as the GitHub release would show it.
 
-A dry run from a branch checks the release that the `package.json` version would make, so the changelog needs that version's dated entry. A dry run on a tag that isn't on `main` warns instead of failing.
+A stable dry run from a branch checks the release that the `package.json` version would make, so the changelog needs that version's dated entry. A dry run on a tag that isn't on `main` warns instead of failing.
 
 GitHub lets you run a workflow by hand only once its file is on the default branch, so the first dry run can't start until `release.yml` is on `main`. After that, it can run against any branch that has the file.
+
+A dry run on `prerelease/alpha` shows the computed alpha version in the Verify and Pack logs and the `--tag alpha` flag in the publish dry run. It needs no changelog entry and writes no `release-notes.md`.
 
 A dry run doesn't exercise the token exchange with npm. Only a real release shows that the trusted publisher settings are right.
 
@@ -275,29 +295,30 @@ Provenance needs a public source repository, so the repo must be public before t
 
 The Publish job names `environment: release`, and this environment is the real guard on publishing. npm's trusted publisher checks the repository, the workflow file and the environment name, but not the branch or tag. Without a limit on the environment, anyone who can push a branch could edit `release.yml` there, run it, and publish with valid provenance. So the environment does two things:
 
-- It allows only version tags (`v*`), so a workflow run from a branch can't use it. The `v*` tag ruleset (see [Repository settings](#repository-settings)) then limits who can create a release tag.
+- It allows only version tags (`v*`) and the `prerelease/alpha` branch, so a workflow run from any other branch can't use it. The `v*` tag ruleset (see [Repository settings](#repository-settings)) then limits who can create a release tag.
 - It requires the owner to approve a run before the Publish job starts. This stops anyone who isn't an administrator of the repo. An administrator (today only the owner) can bypass the review and start the job without approval, because the setup below leaves bypass on.
 
 GitHub creates a missing environment with no protection the first time a workflow names it, so set this up before the dry run and the first tag. The setup is:
 
 - Deployment branches and tags: **Selected branches and tags**, which the API calls `deployment_branch_policy` `{"protected_branches": false, "custom_branch_policies": true}`.
-- One allowed ref: the tag pattern `v*`. No branch is allowed.
+- Two allowed refs: the tag pattern `v*` and the branch `prerelease/alpha`. No other branch is allowed.
 - Required reviewer: the owner (`alanbsmith`), with "Allow administrators to bypass" left on and `prevent_self_review` off, so a solo owner can approve their own release. To make approval strict for administrators too, clear **Allow administrators to bypass configured protection rules** in the environment's settings. The REST `PUT` has no field for it.
 
 GitHub may refuse required reviewers and ref limits on a private repository, so make the repo public first. A refusal shows up as an error from the commands below.
 
-**In GitHub:** open Settings > Environments > New environment, and name it `release`. Tick **Required reviewers**, add the owner, leave **Prevent self-review** off, and save. Under **Deployment branches and tags**, choose **Selected branches and tags**, then Add deployment branch or tag rule, set the type to **Tag**, enter `v*` and save.
+**In GitHub:** open Settings > Environments > New environment, and name it `release`. Tick **Required reviewers**, add the owner, leave **Prevent self-review** off, and save. Under **Deployment branches and tags**, choose **Selected branches and tags**, then Add deployment branch or tag rule, set the type to **Tag**, enter `v*` and save. Add the rule again with the type **Branch** and the name `prerelease/alpha`.
 
 **With the GitHub CLI:** run these in a signed-in `gh`, from any directory. They work in bash and fish. The user id `4818182` is the owner's; `gh api users/alanbsmith --jq .id` shows it.
 
 ```bash
 echo '{"deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}, "prevent_self_review": false, "reviewers": [{"type": "User", "id": 4818182}]}' | gh api --method PUT repos/alanbsmith/repo-cortex/environments/release --input -
 gh api --method POST repos/alanbsmith/repo-cortex/environments/release/deployment-branch-policies -f name='v*' -f type=tag
+gh api --method POST repos/alanbsmith/repo-cortex/environments/release/deployment-branch-policies -f name='prerelease/alpha' -f type=branch
 ```
 
 Each allowed ref is one more `POST` with its `name` and `type` (`tag` or `branch`). Don't add any other. An extra ref opens a path to publishing.
 
-Check the result, which only reads. It should print exactly one line, `tag	v*`:
+Check the result, which only reads. It should print exactly two lines, `tag	v*` and `branch	prerelease/alpha`:
 
 ```bash
 gh api repos/alanbsmith/repo-cortex/environments/release/deployment-branch-policies --paginate --jq '.branch_policies[] | "\(.type)\t\(.name)"'
@@ -306,4 +327,4 @@ gh api repos/alanbsmith/repo-cortex/environments/release --jq '.protection_rules
 
 The second command lists the `required_reviewers` rule with the owner and `prevent_self_review: false`, and a `branch_policy` rule.
 
-If the first command lists any ref other than `v*`, delete it in Settings > Environments > release, and run the command again. Do this before configuring npm trust.
+If the first command lists any ref other than these two, delete it in Settings > Environments > release, and run the command again. Do this before configuring npm trust.
