@@ -4,7 +4,7 @@ A **cortex** is a small `cortex/` folder of plain Markdown in a repository that 
 
 repo-cortex helps you build one. It's for repository maintainers, for new maintainers and contributors, and for any agent that reads skills.
 
-**Status:** early. What's on npm is a bootstrap build, `0.1.0-bootstrap.0`, not the 0.1.0 release. The release is part of the [Publish package prep milestone](https://github.com/alanbsmith/repo-cortex/milestone/2).
+**Status:** early. `0.1.0` is on npm. Until 1.0, a minor release can change a command or flag ([what counts as breaking](cortex/decisions/0013-say-what-counts-as-a-breaking-change.md)).
 
 ## Why a cortex
 
@@ -22,7 +22,7 @@ The code and the tracker say what and when. They rarely say why. The cortex is w
 
 ## Quick start
 
-With the npm build, you need Node.js 24 or later. Run its commands from the root of the repo you want a cortex in.
+You need Node.js 24 or later. Run the commands from the root of the repo you want a cortex in.
 
 ### With an agent
 

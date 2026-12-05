@@ -388,7 +388,7 @@ A dry run doesn't exercise the token exchange with npm. Only a real release show
 
 ### One-time npm setup
 
-The owner does this once, in this order. Step 2 is already done for this package: `0.1.0-bootstrap.0` is on npm. The steps stay here as a record of what was done.
+The owner did this once, in this order. The steps record the initial release setup, including the cleanup after the first publish, and stay here as a record.
 
 1. Reserve the `@repo-cortex` org on npm. Run `npm login`. `npm view repo-cortex` should say the package isn't found.
 2. Publish a bootstrap build by hand, once, with two-factor authentication. npm can configure a trusted publisher only for a package that exists.
