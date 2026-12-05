@@ -16,11 +16,11 @@ It helps to include:
 
 - The CLI: `bin/`, `src/` and `templates/`.
 - The skill: `skills/build-cortex/`.
-- The release workflow. There isn't one yet. It comes with the first release.
+- The release workflow: [`.github/workflows/release.yml`](.github/workflows/release.yml).
 
 ## Supported versions
 
-Security fixes go into the latest 0.x release. Older releases don't get them. Before the first release, fixes go into `main`.
+Security fixes go into the newest release, which is 0.1.x today. Older releases don't get them.
 
 ## What to expect
 

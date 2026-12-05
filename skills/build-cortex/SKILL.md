@@ -17,7 +17,7 @@ Read [references/rules.md](references/rules.md) before you write anything. It ho
 npx repo-cortex --help
 ```
 
-If the package isn't published or reachable, run it from a checkout instead: `node <path-to-repo-cortex>/bin/repo-cortex.js`. Every command below takes `-C <repo>` and `--dir <folder>`.
+If npm isn't reachable, run it from a checkout instead: `node <path-to-repo-cortex>/bin/repo-cortex.js`. Every command below takes `-C <repo>` and `--dir <folder>`.
 
 If the repo already has a cortex, skip to step 6 (pass `--dir` if its folder has another name) and treat this as a check-up: run `check`, read the files against the repo, and fix what's stale.
 
