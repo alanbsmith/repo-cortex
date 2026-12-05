@@ -32,7 +32,7 @@ Each rule comes with its reason, so you can tell when a repo needs a variation a
 
 **The README lists every file and folder.** If a session can't find a file from the README, it won't open it. The check fails when one isn't linked.
 
-**A public repo's cortex is public.** Write nothing you wouldn't put in a PR description. If the project has private neighbors, `related-projects.md` says, for each, what's fine to say in public: often its name and its role, never its internals.
+**A public repo's cortex is public.** Write nothing you wouldn't put in a PR description. A link may point anywhere, but the words around it, and the URL, follow the rules of the more public side ([connectome.md](connectome.md) has the full rule). If the project has private neighbors, `related-projects.md` says, for each, what's fine to say in public: often its name and its role, never its internals.
 
 ## The front matter
 
