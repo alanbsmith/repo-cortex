@@ -27,6 +27,19 @@ const pr = (
 });
 
 describe("parseBody", () => {
+  it("treats a bulleted placeholder as empty", () => {
+    for (const text of ["- None", "* N/A", "- -", "+ none."]) {
+      const body = parseBody(
+        `## Release Notes\n\n${text}\n\n## Breaking Changes\n\n${text}\n`,
+      );
+      expect(body.notes).toBe("");
+      expect(body.breaking).toBe("");
+    }
+    expect(parseBody("## Release Notes\n\n- None\n- A thing\n").notes).toBe(
+      "- None\n- A thing",
+    );
+  });
+
   it("reads the sections, ignoring comments and empty values", () => {
     const body = parseBody(
       "## Summary\n\nx\n\n## Release Category\n\n<!-- pick one -->\n- `Check`\n\n## Release Notes\n\nThe check now warns.\r\n\n## Breaking Changes\n\nN/A\n",

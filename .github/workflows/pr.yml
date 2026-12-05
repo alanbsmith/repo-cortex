@@ -1,6 +1,7 @@
-# Checks a pull request's commits and title against Conventional Commits (commitlint.config.js). It is separate
-# from ci.yml because it also reruns when the title is edited. The jobs' names are the status checks to require on `main`:
-#   Commit messages, PR title
+# Checks a pull request's commits and title against Conventional Commits (commitlint.config.js), and its description
+# against the template (scripts/pr.ts). It is separate from ci.yml because it also reruns when the title or description
+# is edited. The jobs' names are the status checks to require on `main`:
+#   Commit messages, PR title, PR description
 name: Pull request
 
 on:
@@ -50,3 +51,24 @@ jobs:
         env:
           TITLE: ${{ github.event.pull_request.title }}
         run: printf '%s\n' "$TITLE" | pnpm exec commitlint --verbose
+
+  # This runs on the PR's merge ref, so a PR can change this job and scripts/pr.ts, the code that judges it.
+  # CONTRIBUTING.md asks for the owner's review of any PR that does.
+  description:
+    name: PR description
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The script has no dependencies, so there is nothing to install. It reads the PR from the event payload.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      # The changelog is written from the category, notes and breaking changes, so each PR needs them.
+      - name: Check the description
+        run: node scripts/pr.ts check

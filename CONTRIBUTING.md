@@ -42,18 +42,21 @@ pnpm build           # compile src/ to dist/ (packing runs it too)
 
 ## Checks that run on every PR
 
-Two workflows run on every pull request. [ci.yml](.github/workflows/ci.yml) also runs on every push to `main`. [pr.yml](.github/workflows/pr.yml) checks the commits and title of the PR, and reruns when you edit the title. Each job is a separate status check.
+Two workflows run on every pull request. [ci.yml](.github/workflows/ci.yml) also runs on every push to `main`. [pr.yml](.github/workflows/pr.yml) checks the commits, title and description of the PR, and reruns when you edit the title or description. Each job is a separate status check.
 
-| Check             | What it runs                                                      | Run it locally                                      |
-| ----------------- | ----------------------------------------------------------------- | --------------------------------------------------- |
-| Typecheck         | `pnpm typecheck`                                                  | `pnpm typecheck`                                    |
-| Lint              | oxlint, the Prettier check and knip                               | `pnpm lint && pnpm format:check && pnpm knip`       |
-| Test              | `pnpm test`                                                       | `pnpm test`                                         |
-| Docs              | The cortex check, then Vale (errors fail, warnings don't)         | `pnpm check:cortex && pnpm lint:docs`               |
-| Node 24 runtime   | Packs the package, installs it on Node 24 and runs it             | No single command; see below                        |
-| Workflow security | [zizmor](https://docs.zizmor.sh) on the workflows (low and above) | `zizmor --min-severity low .`                       |
-| Commit messages   | commitlint on each commit in the PR                               | `pnpm exec commitlint --from origin/main --to HEAD` |
-| PR title          | commitlint on the title                                           | `echo "docs: Fix a typo" \| pnpm exec commitlint`   |
+| Check             | What it runs                                                       | Run it locally                                      |
+| ----------------- | ------------------------------------------------------------------ | --------------------------------------------------- |
+| Typecheck         | `pnpm typecheck`                                                   | `pnpm typecheck`                                    |
+| Lint              | oxlint, the Prettier check and knip                                | `pnpm lint && pnpm format:check && pnpm knip`       |
+| Test              | `pnpm test`                                                        | `pnpm test`                                         |
+| Docs              | The cortex check, then Vale (errors fail, warnings don't)          | `pnpm check:cortex && pnpm lint:docs`               |
+| Node 24 runtime   | Packs the package, installs it on Node 24 and runs it              | No single command; see below                        |
+| Workflow security | [zizmor](https://docs.zizmor.sh) on the workflows (low and above)  | `zizmor --min-severity low .`                       |
+| Commit messages   | commitlint on each commit in the PR                                | `pnpm exec commitlint --from origin/main --to HEAD` |
+| PR title          | commitlint on the title                                            | `echo "docs: Fix a typo" \| pnpm exec commitlint`   |
+| PR description    | The release category, notes and breaking changes (`scripts/pr.ts`) | `pnpm test` runs its tests; see below               |
+
+For PR description, the job reads the event payload, so it has no local command beyond its tests. To try it on a real PR, save the event as `{"pull_request": {"title": ..., "body": ..., "user": {"login": ...}}}` (`gh pr view <n> --json title,body,author` has the pieces) and run `GITHUB_EVENT_PATH=event.json node scripts/pr.ts check`.
 
 For Commit messages, use the base branch of your PR in place of `origin/main` if it's different. Install zizmor with `brew install zizmor` or as [its docs](https://docs.zizmor.sh/installation/) say. CI runs it through its GitHub Action, so your version and its findings can differ.
 
@@ -118,7 +121,9 @@ The types are `build`, `chore`, `ci`, `docs`, `feat`, `fix`, `perf`, `refactor`,
 The [PR template](.github/pull_request_template.md) asks for:
 
 - **Summary:** what changed and why, with `Fixes #123` for the issue it closes.
-- **Breaking Changes:** only for a breaking change, which also needs the `!` in the title. Say what breaks and how to upgrade.
+- **Release Category:** the changelog heading, one of `CLI`, `Check`, `Templates`, `Skill`, `Documentation` or `Infrastructure` (case doesn't matter).
+- **Release Notes:** what users should know, for the changelog. `feat`, `fix` and `perf` PRs and breaking changes need real notes; other PRs may write `None`. A Check PR that can fail a cortex that passed says what newly fails. The job can't tell which PRs those are, so a reviewer checks this.
+- **Breaking Changes:** only for a breaking change, which also needs the `!` in the title. Say what breaks and how to upgrade. The PR description check fails if only one of the two is there. Dependabot and other bot PRs skip the check. The check runs the copy of `.github/workflows/pr.yml` and `scripts/pr.ts`, from the pull request branch, so it can't vouch for a PR that changes them: those PRs need the owner's review of that change before they merge.
 - **Checklist:** `pnpm verify` passes, the skill still matches the CLI, and any decision is in the cortex.
 
 ## The cortex
