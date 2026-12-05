@@ -9,7 +9,7 @@ updated: 2026-12-04
 
 ## Focus
 
-The first two milestones are planned: [Public repo prep](milestones/public-repo-prep.md), then [Publish package prep](milestones/publish-package-prep.md). Their epics and issues are on the board.
+[Publish package prep](milestones/publish-package-prep.md): get the package ready for npm and release 0.1.0. Its epic and issues are on the board. Public repo prep is done: the repo is public, its settings and CI are hardened, and the [vision discussion](https://github.com/alanbsmith/repo-cortex/discussions/26) is posted.
 
 ## Next
 
