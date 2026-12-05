@@ -15,11 +15,12 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CATEGORY_NAMES } from "./conventions.ts";
+import { fenceTracker } from "./release.ts";
 import { isBot, normalizeCategory, parseBody, parseTitle } from "./pr.ts";
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const pad = (n: number) => String(n).padStart(2, "0");
-const isHeading = (l: string) => /^#{1,3} /.test(l);
+const isHeading = (l: string) => /^#{1,3}(?:\s|$)/.test(l);
 const USAGE =
   "Usage: changelog.ts [--write] [--from <ref>] [--to <ref>] [--date YYYY-MM-DD]";
 
@@ -98,18 +99,21 @@ export function insertEntry(
   body: string,
 ): string {
   const lines = changelog.split("\n");
-  const section = lines.findIndex((l) => /^## Releases\s*$/.test(l));
+  // Headings count only outside code fences, as release.ts reads them.
+  const inFence = fenceTracker();
+  const fenced = lines.map((l) => inFence(l));
+  const find = (test: (l: string) => boolean, from: number, to: number) =>
+    lines.findIndex((l, i) => i > from && i < to && !fenced[i] && test(l));
+  const section = find((l) => /^## Releases\s*$/.test(l), -1, lines.length);
   if (section < 0)
     throw new Error('CHANGELOG.md has no "## Releases" section.');
-  const next = lines.findIndex((l, i) => i > section && l.startsWith("## "));
+  const next = find((l) => l.startsWith("## "), section, lines.length);
   const sectionEnd = next < 0 ? lines.length : next;
 
-  const existing = lines.findIndex(
-    (l, i) =>
-      i > section &&
-      i < sectionEnd &&
-      l.startsWith("### ") &&
-      l.split(" ")[1] === version,
+  const existing = find(
+    (l) => l.startsWith("### ") && l.split(" ")[1] === version,
+    section,
+    sectionEnd,
   );
   const block = [`### ${version} (${date})`, "", ...body.split("\n"), ""];
   if (existing >= 0) {
@@ -118,13 +122,11 @@ export function insertEntry(
         `CHANGELOG.md already has a dated entry for ${version}. Edit it by hand, or delete it to generate it again.`,
       );
     }
-    let end = lines.findIndex((l, i) => i > existing && isHeading(l));
-    if (end < 0 || end > sectionEnd) end = sectionEnd;
+    let end = find(isHeading, existing, sectionEnd);
+    if (end < 0) end = sectionEnd;
     lines.splice(existing, end - existing, ...block);
   } else {
-    let at = lines.findIndex(
-      (l, i) => i > section && i < sectionEnd && l.startsWith("### "),
-    );
+    let at = find((l) => l.startsWith("### "), section, sectionEnd);
     if (at < 0) at = sectionEnd;
     lines.splice(at, 0, ...block);
   }

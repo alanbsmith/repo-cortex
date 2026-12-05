@@ -301,6 +301,29 @@ describe("insertEntry", () => {
     ).toContain("### 0.2.0 (2026-12-04)");
   });
 
+  it("keeps a fenced heading inside an unreleased entry it replaces", () => {
+    const text =
+      "# C\n\n## Releases\n\n### 0.3.0 (unreleased)\n\n```md\n### Example\n```\n\nstale\n\n### 0.2.0 (2026-11-01)\n\n- old\n";
+    const out = insertEntry(text, "0.3.0", "2026-12-04", "#### CLI\n\n- new");
+    expect(out).not.toContain("Example");
+    expect(out).not.toContain("```");
+    expect(out).not.toContain("stale");
+    expect(out).toContain("### 0.2.0 (2026-11-01)\n\n- old");
+  });
+
+  it("inserts above an entry that contains a fence", () => {
+    const text =
+      "# C\n\n## Releases\n\n```md\n## Releases\n### 9.9.9 (fake)\n```\n\n### 0.2.0 (2026-11-01)\n\n```md\n## Not a section\n### 0.3.0 (2026-01-01)\n```\n";
+    const out = insertEntry(text, "0.3.0", "2026-12-04", "- new");
+    expect(out.indexOf("### 0.3.0 (2026-12-04)")).toBeGreaterThan(
+      out.indexOf("```md\n## Releases"),
+    );
+    expect(out.indexOf("### 0.3.0 (2026-12-04)")).toBeLessThan(
+      out.indexOf("### 0.2.0"),
+    );
+    expect(out).toContain("### 0.3.0 (2026-01-01)\n```");
+  });
+
   it("refuses to overwrite a dated entry", () => {
     expect(() => insertEntry(log, "0.2.0", "2026-12-04", "x")).toThrow(
       /already has a dated entry/,

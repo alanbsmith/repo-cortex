@@ -8,6 +8,7 @@
  */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { fenceTracker } from "./release.ts";
 import { CATEGORY_NAMES, type Category } from "./conventions.ts";
 
 export interface Title {
@@ -59,20 +60,9 @@ export function parseBody(body: string | null | undefined): Body {
     if (current !== undefined)
       sections.set(current.toLowerCase(), lines.join("\n").trim());
   };
-  let fence: { char: string; length: number } | undefined;
+  const inFence = fenceTracker();
   for (const line of text.split("\n")) {
-    const f = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
-    if (f) {
-      const run = f[1]!;
-      if (!fence) fence = { char: run[0]!, length: run.length };
-      else if (
-        run[0] === fence.char &&
-        run.length >= fence.length &&
-        !f[2]!.trim()
-      )
-        fence = undefined;
-    }
-    const h = fence || f ? null : /^## +(.+?)\s*#*\s*$/.exec(line);
+    const h = inFence(line) ? null : /^## +(.+?)\s*#*\s*$/.exec(line);
     if (h) {
       flush();
       current = h[1]!;

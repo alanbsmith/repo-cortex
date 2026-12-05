@@ -57,7 +57,7 @@ export function releaseVersion(root: string): string {
  * Returns a function that says whether a line is part of a fenced code block, fence lines included. A fence
  * closes only on a run of the same character, at least as long as the opener, with nothing after it.
  */
-function fenceTracker(): (line: string) => boolean {
+export function fenceTracker(): (line: string) => boolean {
   let open: { char: string; length: number } | null = null;
   return (line) => {
     const match = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
