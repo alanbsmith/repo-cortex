@@ -14,7 +14,7 @@ One entry per question. When one is settled, write a decision in [decisions/](de
 
 ## What does 1.0 mean?
 
-- **Why it's open:** nothing in the cortex defines it. The Publish package prep milestone covers 0.1.0 only.
+- **Why it's open:** nothing in the cortex defines it. The Publish package prep milestone covers 0.1.0 only. [Decision 0013](decisions/0013-say-what-counts-as-a-breaking-change.md) says what 0.x promises and what counts as breaking, but not what must be true before 1.0. It also leaves open whether a new `check` error stays a minor change after 1.0, when a minor release is expected to be safe to take.
 - **Reopen when:** 0.1.0 is out and the next milestone is planned, or the Canvas Kit trial shows which names and flags are settled.
 
 ## When does the Canvas Kit trial happen?

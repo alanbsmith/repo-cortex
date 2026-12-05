@@ -42,18 +42,21 @@ pnpm build           # compile src/ to dist/ (packing runs it too)
 
 ## Checks that run on every PR
 
-Two workflows run on every pull request. [ci.yml](.github/workflows/ci.yml) also runs on every push to `main`. [pr.yml](.github/workflows/pr.yml) checks the commits and title of the PR, and reruns when you edit the title. Each job is a separate status check.
+Two workflows run on every pull request. [ci.yml](.github/workflows/ci.yml) also runs on every push to `main`. [pr.yml](.github/workflows/pr.yml) checks the commits, title and description of the PR, and reruns when you edit the title or description. Each job is a separate status check.
 
-| Check             | What it runs                                                      | Run it locally                                      |
-| ----------------- | ----------------------------------------------------------------- | --------------------------------------------------- |
-| Typecheck         | `pnpm typecheck`                                                  | `pnpm typecheck`                                    |
-| Lint              | oxlint, the Prettier check and knip                               | `pnpm lint && pnpm format:check && pnpm knip`       |
-| Test              | `pnpm test`                                                       | `pnpm test`                                         |
-| Docs              | The cortex check, then Vale (errors fail, warnings don't)         | `pnpm check:cortex && pnpm lint:docs`               |
-| Node 24 runtime   | Packs the package, installs it on Node 24 and runs it             | No single command; see below                        |
-| Workflow security | [zizmor](https://docs.zizmor.sh) on the workflows (low and above) | `zizmor --min-severity low .`                       |
-| Commit messages   | commitlint on each commit in the PR                               | `pnpm exec commitlint --from origin/main --to HEAD` |
-| PR title          | commitlint on the title                                           | `echo "docs: Fix a typo" \| pnpm exec commitlint`   |
+| Check             | What it runs                                                       | Run it locally                                      |
+| ----------------- | ------------------------------------------------------------------ | --------------------------------------------------- |
+| Typecheck         | `pnpm typecheck`                                                   | `pnpm typecheck`                                    |
+| Lint              | oxlint, the Prettier check and knip                                | `pnpm lint && pnpm format:check && pnpm knip`       |
+| Test              | `pnpm test`                                                        | `pnpm test`                                         |
+| Docs              | The cortex check, then Vale (errors fail, warnings don't)          | `pnpm check:cortex && pnpm lint:docs`               |
+| Node 24 runtime   | Packs the package, installs it on Node 24 and runs it              | No single command; see below                        |
+| Workflow security | [zizmor](https://docs.zizmor.sh) on the workflows (low and above)  | `zizmor --min-severity low .`                       |
+| Commit messages   | commitlint on each commit in the PR                                | `pnpm exec commitlint --from origin/main --to HEAD` |
+| PR title          | commitlint on the title                                            | `echo "docs: Fix a typo" \| pnpm exec commitlint`   |
+| PR description    | The release category, notes and breaking changes (`scripts/pr.ts`) | `pnpm test` runs its tests; see below               |
+
+For PR description, the job reads the event payload, so it has no local command beyond its tests. To try it on a real PR, save the event as `{"pull_request": {"title": ..., "body": ..., "user": {"login": ...}}}` (`gh pr view <n> --json title,body,author` has the pieces) and run `GITHUB_EVENT_PATH=event.json node scripts/pr.ts check`.
 
 For Commit messages, use the base branch of your PR in place of `origin/main` if it's different. Install zizmor with `brew install zizmor` or as [its docs](https://docs.zizmor.sh/installation/) say. CI runs it through its GitHub Action, so your version and its findings can differ.
 
@@ -118,7 +121,9 @@ The types are `build`, `chore`, `ci`, `docs`, `feat`, `fix`, `perf`, `refactor`,
 The [PR template](.github/pull_request_template.md) asks for:
 
 - **Summary:** what changed and why, with `Fixes #123` for the issue it closes.
-- **Breaking Changes:** only for a breaking change, which also needs the `!` in the title. Say what breaks and how to upgrade.
+- **Release Category:** the changelog heading, one of `CLI`, `Check`, `Templates`, `Skill`, `Documentation` or `Infrastructure` (case doesn't matter).
+- **Release Notes:** what users should know, for the changelog. `feat`, `fix` and `perf` PRs and breaking changes need real notes; other PRs may write `None`. A Check PR that can fail a cortex that passed says what newly fails. The job can't tell which PRs those are, so a reviewer checks this.
+- **Breaking Changes:** only for a breaking change, which also needs the `!` in the title. Say what breaks and how to upgrade. The PR description check fails if only one of the two is there. Dependabot and other bot PRs skip the check. The check runs the copy of `.github/workflows/pr.yml` and `scripts/pr.ts`, from the pull request branch, so it can't vouch for a PR that changes them: those PRs need the owner's review of that change before they merge.
 - **Checklist:** `pnpm verify` passes, the skill still matches the CLI, and any decision is in the cortex.
 
 ## The cortex
@@ -153,11 +158,290 @@ The owner changes settings and rulesets directly in GitHub. The repo keeps no se
 
 For rulesets, the owner sets these up in GitHub ([issue #2](https://github.com/alanbsmith/repo-cortex/issues/2)):
 
-- `main` takes changes only through a pull request that passes all the [checks above](#checks-that-run-on-every-pr). It can't be force-pushed or deleted.
+- `main` takes changes only through a pull request that passes all the [checks above](#checks-that-run-on-every-pr). It can't be force-pushed or deleted. The `PR description` check isn't on the live ruleset yet: the owner adds it once it has run, because GitHub offers a check to require only after it has reported on some commit.
 - Version tags (`v*`) are restricted to the owner.
+- `prerelease/alpha` has two rulesets: one nobody can bypass that stops deletion and force pushes, and one that requires pull requests and the same checks as `main`, which the forward-merge token may bypass. See [Keeping `prerelease/alpha` up to date](#keeping-prerelease-alpha-up-to-date).
 
 If you rename a CI job, tell the owner. A required check with the old name blocks every merge.
 
 ## Releases
 
-There's no release yet. npm has only a bootstrap build, `0.1.0-bootstrap.0`, published by hand; see the [Publish package prep milestone](https://github.com/alanbsmith/repo-cortex/milestone/2).
+A release is a version tag. Pushing `vX.Y.Z` runs [release.yml](.github/workflows/release.yml), which publishes the package to npm with provenance and creates the GitHub release. No npm token is stored anywhere: npm trusts the workflow itself ([trusted publishing](https://docs.npmjs.com/trusted-publishers)). The sections below say what the versions mean, how to cut a release and try one first, and how npm was set up.
+
+### The changelog
+
+[CHANGELOG.md](CHANGELOG.md) lists each release, newest first. Its entries are written from the PRs merged since the last release, so nobody writes them from memory. The `## Release Category` of each PR picks the heading it goes under (`CLI`, `Check`, `Templates`, `Skill`, `Documentation` or `Infrastructure`) and its `## Release Notes` become the text under its line. Dependabot PRs and PRs scoped `deps` go under `Dependencies`, and a PR with no category under `Other`. Either a `!` in the title or a filled `## Breaking Changes` section also lists a PR first under `Breaking changes`. A change that can fail a cortex that passed goes under `Check`, with the release notes naming what newly fails.
+
+```bash
+node scripts/changelog.ts                          # print the entry for the next release
+node scripts/changelog.ts --write                  # put it into CHANGELOG.md
+node scripts/changelog.ts --from <ref> --to <ref>  # use another range
+node scripts/changelog.ts --date 2030-01-31        # use another date (default: today, local time)
+```
+
+It needs the GitHub CLI (`gh`), signed in or with `GH_TOKEN` set. It finds the PRs by asking GitHub about every commit from the last stable `v*` tag to `--to` (`HEAD` by default), keeps the merged ones once each, and leaves out an umbrella PR, such as an integration branch into `main`, when another PR was merged into its branch. With `--write`, the entry for `package.json`'s version fills an `(unreleased)` heading or goes above the newest entry. Only a heading that is exactly `### X.Y.Z (unreleased)` is replaced; an entry that already has a date is never overwritten. Before the first `v*` tag there's nothing to generate from, so write the first entry by hand. Read the generated entry, fix it, and commit it in the release PR.
+
+### What the versions mean
+
+The version follows [Semantic Versioning](https://semver.org). The public surface is what a script, a CI job or a cortex can depend on. [Decision 0013](cortex/decisions/0013-say-what-counts-as-a-breaking-change.md) has the reasons.
+
+A change is **breaking** when something that worked can stop working with no edit:
+
+- A command or flag is removed or renamed, its default changes, its meaning changes, or input it accepted is now a usage error.
+- An exit code (`0` ok, `1` the check failed, `2` a usage error, `70` a bug) changes its meaning, or a command exits nonzero where it exited `0`. A check-rule change, as classed below, doesn't count here.
+- A field in the `--json` output of `check` or `list` is removed, renamed or changes type, or a `kind` value is removed. A script reads these by name.
+- `init` or `decision` renames or removes a file, a front matter key or a heading that `check` or the skill needs, because the check then fails on a cortex that was fine.
+- `snippet` drops or changes a command or path that a repo's agent instructions rely on. A repo pastes the paragraph once, so this breaks it without touching a file, key or heading.
+- The front matter reader reads a valid, existing file differently or stops reading something it read, or `check` requires a new key or structure.
+- The CLI behavior that the installed `build-cortex` skill's commands invoke changes. Updating the package can't change an installed copy of the skill, so the CLI is what it depends on.
+- `engines.node` goes up, whatever the reason.
+
+These are **minor**: a new command, flag, `--json` field or `kind` value; a new file or section in what `init` writes; an optional front matter key; steps added to the skill; a lower Node floor; and any change to the check's rules that can fail a cortex that passed. That means a new rule, a stricter rule, a warning that becomes an error, or a missed problem now caught.
+
+These are **patches**: a bug fix, a false positive fixed, a parsing fix when every supported file still reads the same, and reworded help, messages, templates, snippet or skill text. The wording of a `message` and the line numbers in the output aren't part of the surface.
+
+A rule change is minor, not breaking, even though it can turn a green CI run red. `check` only covers what every cortex shares ([decision 0005](cortex/decisions/0005-check-only-what-every-cortex-shares.md)), and flagging each new rule as breaking would bury the changes that break a script. In return, every change that can make a passing CI fail goes under `Check` in the changelog and in the release notes. Ordinary warnings fail only under `--strict`, and `(info)` warnings never fail. An ordinary warning that is new or stricter matters only to a repo that runs `--strict`.
+
+In npm, `^0.2.0`, `~0.2.0` and `0.2` all mean `>=0.2.0 <0.3.0`. While the version is 0.x, that range already holds back a minor's new rules, and a patch never adds one.
+
+**What 0.x promises:** a patch release never changes the surface, so it's safe to take. A minor release may break it. Each break is marked with `!` in the PR title, named under Breaking Changes in the PR and listed in the changelog. A prerelease may change anything before its stable release. What 1.0 needs is still open; see [cortex/open-questions.md](cortex/open-questions.md#what-does-10-mean).
+
+### Cutting a release
+
+1. Set `version` in `package.json` to the new version.
+2. Add the version's entry to `CHANGELOG.md` with `node scripts/changelog.ts --write` (see [The changelog](#the-changelog)), and edit it. The first entry, `0.1.0`, is written by hand.
+3. Run `node scripts/release.ts check vX.Y.Z`. It fails unless the version, the tag and a dated changelog entry agree.
+4. Merge the change to `main` through a pull request.
+5. Tag the release's commit on `main` (not whatever you have checked out) and push the tag:
+
+   ```bash
+   git fetch origin
+   git tag -a vX.Y.Z -m "vX.Y.Z" origin/main
+   git push origin vX.Y.Z
+   ```
+
+   If other changes merged after the release PR, tag the merge commit SHA of the release PR instead of `origin/main`.
+
+A tag release is always a stable version, and `release.ts check` rejects a prerelease tag. Alphas are published from a branch instead (see [Alpha releases](#alpha-releases)).
+
+Pushing the tag runs the Release workflow. It works in this order:
+
+1. **Verify** refuses the run unless the tag's commit is on `main` and `release.ts check` passes.
+2. **CI** runs the same checks as a pull request on that commit.
+3. **Pack** builds the tarball once and writes the release notes from the changelog. It uploads both as an artifact.
+4. **Publish to npm** waits for the `release` environment, then publishes that tarball with provenance. If the version is already on npm, it skips the step, so a rerun is safe.
+5. **GitHub release** creates the release from the same tarball and notes. It stops if the release exists. It fails on a draft left by an interrupted run: delete the draft and rerun the job.
+
+If a job fails, fix the cause and rerun the failed jobs. Don't move the tag after a publish.
+
+### Alpha releases
+
+Every push to the `prerelease/alpha` branch publishes an alpha, so a milestone can be tried (`npx repo-cortex@alpha`) before it is stable. It is the same Release workflow, with no tag and no GitHub release:
+
+- **Version.** `node scripts/release.ts alpha-version` prints it without writing anything: the next minor after the newest stable tag, then `-alpha.N`, where `N` counts the commits since the `X.Y.0` tag of the newest stable tag's minor. The newest stable tag is the highest one reachable from the branch. With `v0.1.0` as that tag, a branch with no commits since it gives `0.2.0-alpha.0`, then `0.2.0-alpha.1`, and so on. It needs the full history, so it fails in a shallow clone. It also fails, instead of repeating a version, when the newest stable tag's `X.Y.0` tag is missing or isn't an ancestor of `HEAD`. It fails too when there is no stable tag yet, so the first alpha can only come after `v0.1.0`.
+- **No changelog entry, no tag.** Verify skips the changelog check and the commit-on-`main` check. Pack applies the version to its checkout with `release.ts set-version`, runs the packaging tests against it (`test/package.test.ts`) and packs. The change is never committed, so `package.json` on the branch keeps its stable version.
+- **The `alpha` dist-tag.** Publish passes `--tag alpha` for every `-alpha.` version, so an alpha never becomes `latest`. It keeps `--provenance`, and skips a version that is already on npm.
+- **No GitHub release.** The GitHub release job is skipped. Nothing is tagged, because a tag on the branch would be mistaken for a stable release.
+- **Approval.** An alpha uses the same `release` environment as a stable release, so the owner approves each alpha publish unless they decide otherwise (see [The `release` environment](#the-release-environment)).
+
+A rerun of an older alpha is refused when the `alpha` tag already points at a newer version, so it can't move the tag backward.
+
+Never rewrite the branch (no force push, no history rewrite). A rewrite changes the commit count, so it can give a published alpha number to different code, and npm never lets a version be reused. Merge into it instead.
+
+To try the workflow without publishing, run it by hand on the branch with `dry-run` on. A real run by hand is allowed from a `v*` tag or the `prerelease/alpha` branch only. A push to any other branch doesn't start the workflow.
+
+To make a stable release from the branch, merge it into `main` with a merge commit, not a squash, so `main` keeps the branch's history. Then write the changelog entry, merge that to `main` and cut the release as in [Cutting a release](#cutting-a-release).
+
+The first alpha needs the branch, the forward merge and the rulesets, which the owner sets up by hand ([below](#keeping-prerelease-alpha-up-to-date)). It also needs the `prerelease/alpha` allowed ref in [The `release` environment](#the-release-environment), and `v0.1.0` published. The alpha version can't be computed before then, so a push to the branch fails in Verify until `v0.1.0` exists.
+
+### Keeping `prerelease/alpha` up to date
+
+[forward-merge.yml](.github/workflows/forward-merge.yml) merges `main` into `prerelease/alpha` on every push to `main`, and when run by hand from `main` (Actions > Forward merge > Run workflow). Milestone work lands on `prerelease/alpha`, and each stable release comes from it ([decision 0016](cortex/decisions/0016-later-milestones-land-on-prerelease-alpha.md)). The workflow:
+
+- stops if the branch already has `main`'s commit.
+- stops if `prerelease/alpha` is an ancestor of `main` and the two have the same files. That is the state after a release from the branch is merged into `main`. A merge would add a commit with no changes, and the commit would publish an alpha identical to the last one. It merges anyway when `main` has a stable `v*` tag that the branch can't reach yet, because an alpha's version counts from the newest stable tag it can reach.
+- otherwise merges `main` with a merge commit made by `github-actions[bot]` and pushes it. If the push is rejected because the branch moved, it merges again and retries, up to three times. Any other merge or push failure fails the run.
+- on a conflict, pushes `main`'s commit to `forward-merge/main-<sha7>` (a normal push, never forced) and opens one pull request into `prerelease/alpha`. If that branch is already there with `main`'s commit, it reuses it, and any other branch of that name fails the run. While such a pull request is open, a later conflict only comments on it. The conflict stalls the forward merge only: other pull requests can still merge into the branch.
+
+After you tag a stable release, run the workflow by hand (Actions > Forward merge > Run workflow, from `main`, or `gh workflow run forward-merge.yml --ref main`). The push to `main` that made the release usually runs before the tag exists, so the tag reaches the branch only on the next run.
+
+Use merge commits, never squash or rebase, for everything between `main` and `prerelease/alpha`, in both directions. A squash or rebase gives the same change a new commit, so the next merge conflicts on it again.
+
+**Resolve a conflict pull request** in the web editor ("Resolve conflicts" on the pull request), or locally:
+
+```bash
+git fetch origin
+git switch forward-merge/main-<sha7>
+git merge origin/prerelease/alpha
+# fix the conflicts, then git add the files and git commit
+git push
+```
+
+Then merge the pull request with **Create a merge commit**. Its checks run like any pull request's. When `main` has moved on since, run the Forward merge workflow by hand to bring in the rest.
+
+#### Setup
+
+The owner does this once, in this order. The workflow can't run before steps 1 and 2. Nothing here is done by a script, in line with [Repository settings](#repository-settings).
+
+1. **Create the `forward-merge` environment.** The job that holds the token runs in this environment, and only `main` may deploy to it. Without that limit, anyone who can push a branch could change the workflow there, run it, and read the token. It has no required reviewer, so merges stay automatic. In GitHub, open Settings > Environments > New environment, name it `forward-merge` and save. Under **Deployment branches and tags**, choose **Selected branches and tags**, then Add deployment branch or tag rule, set the type to **Branch**, enter `main` and save. Or run:
+
+   ```bash
+   echo '{"deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}}' | gh api --method PUT repos/alanbsmith/repo-cortex/environments/forward-merge --input -
+   gh api --method POST repos/alanbsmith/repo-cortex/environments/forward-merge/deployment-branch-policies -f name=main -f type=branch
+   ```
+
+   Check the result, which only reads. It should print exactly one line, `branch	main`:
+
+   ```bash
+   gh api repos/alanbsmith/repo-cortex/environments/forward-merge/deployment-branch-policies --paginate --jq '.branch_policies[] | "\(.type)\t\(.name)"'
+   ```
+
+   GitHub creates a missing environment with no limits the first time a workflow names it, so do this before the workflow can run. If the check lists any other ref, delete it in Settings > Environments > forward-merge.
+
+2. **Create the token and the secret.** The workflow's pushes must start other workflows, so the default `GITHUB_TOKEN` can't be used: its pushes start no CI and no alpha. Create a fine-grained personal access token (Settings > Developer settings > Personal access tokens > Fine-grained tokens) for this repository only, with **Contents**, **Pull requests** and **Workflows** each set to read and write. **Workflows** is needed because a push that changes anything under `.github/workflows/` is rejected without it. A GitHub App installation token isn't an option: it expires after an hour, and a stored secret can't renew it. A fine-grained token expires too, at the date you choose (GitHub allows up to a year), so put the date in a calendar. After it expires, runs fail at the checkout with an authentication error. Make a new token and set the secret again. Save it as a secret of the environment, not of the repository, in Settings > Environments > forward-merge > Add environment secret, named `FORWARD_MERGE_TOKEN`, or run `gh secret set FORWARD_MERGE_TOKEN --env forward-merge --repo alanbsmith/repo-cortex`. The run fails with a message that names the secret when it is empty. The token acts as its owner, so the owner's repository admin role is the actor that needs the bypass in step 4.
+3. **Allow the branch in the `release` environment**, as [The `release` environment](#the-release-environment) says. The first push to `prerelease/alpha` starts the Release workflow, so the branch must be allowed first.
+4. **Create the two [rulesets](#the-two-rulesets)** below, with the owner.
+5. **Create the branch from `main`:** `git push origin origin/main:refs/heads/prerelease/alpha`, or run `gh api --method POST repos/alanbsmith/repo-cortex/git/refs -f ref=refs/heads/prerelease/alpha -f sha="$(git rev-parse origin/main)"`. Its first push starts the Release workflow, which then waits for the owner's approval in the `release` environment. Don't create the branch before `v0.1.0` is published, or that run fails in Verify.
+
+Check that merge commits are allowed in Settings > General > Pull Requests. They are today: merge commits, squash merging and rebase merging are all on, so no change is needed. The forward-merge workflow pushes its merge directly and doesn't depend on the setting, but resolving a conflict pull request does.
+
+#### The two rulesets
+
+Two rulesets protect the branch, because a bypass actor skips every rule in its own ruleset, the force-push rule included. History must only grow even for the token, since an alpha's number is a commit count. The rules that must never be skipped therefore sit in a ruleset with no bypass actors, and the token's bypass sits on the other one.
+
+**History only grows.** In Settings > Rules > Rulesets > New ruleset > New branch ruleset: name it `prerelease/alpha history`, set Enforcement status to **Active** and leave **Bypass list** empty. Under Target branches, choose Add target > Include by pattern and enter `prerelease/alpha`. Tick **Restrict deletions** and **Block force pushes**, and nothing else. Or run:
+
+```bash
+echo '{
+  "name": "prerelease/alpha history",
+  "target": "branch",
+  "enforcement": "active",
+  "conditions": {"ref_name": {"include": ["refs/heads/prerelease/alpha"], "exclude": []}},
+  "bypass_actors": [],
+  "rules": [{"type": "deletion"}, {"type": "non_fast_forward"}]
+}' | gh api --method POST repos/alanbsmith/repo-cortex/rulesets --input -
+```
+
+**Pull requests and checks.** Create another branch ruleset named `prerelease/alpha`, Active, with the same target. Add the token's actor to the **Bypass list**, with **Always** allow (the Repository admin role, since the token acts as the owner from [step 2](#setup)). Tick **Require a pull request before merging** with 0 required approvals and only **Merge** as the allowed merge method (merge commits keep a milestone's history intact), then **Require status checks to pass** with **Require branches to be up to date before merging** off, and add the same checks as `main` will have (from GitHub Actions): Typecheck, Lint, Test, Docs, Node 24 runtime, Workflow security, Commit messages, PR title and PR description. Or run the command below. Repository role 5 is Repository admin, and `integration_id` 15368 is GitHub Actions.
+
+```bash
+echo '{
+  "name": "prerelease/alpha",
+  "target": "branch",
+  "enforcement": "active",
+  "conditions": {"ref_name": {"include": ["refs/heads/prerelease/alpha"], "exclude": []}},
+  "bypass_actors": [{"actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "always"}],
+  "rules": [
+    {"type": "pull_request", "parameters": {
+      "required_approving_review_count": 0,
+      "dismiss_stale_reviews_on_push": false,
+      "require_code_owner_review": false,
+      "require_last_push_approval": false,
+      "required_review_thread_resolution": false,
+      "allowed_merge_methods": ["merge"]
+    }},
+    {"type": "required_status_checks", "parameters": {
+      "strict_required_status_checks_policy": false,
+      "do_not_enforce_on_create": true,
+      "required_status_checks": [
+        {"context": "Typecheck", "integration_id": 15368},
+        {"context": "Lint", "integration_id": 15368},
+        {"context": "Test", "integration_id": 15368},
+        {"context": "Docs", "integration_id": 15368},
+        {"context": "Node 24 runtime", "integration_id": 15368},
+        {"context": "Workflow security", "integration_id": 15368},
+        {"context": "Commit messages", "integration_id": 15368},
+        {"context": "PR title", "integration_id": 15368},
+        {"context": "PR description", "integration_id": 15368}
+      ]
+    }}
+  ]
+}' | gh api --method POST repos/alanbsmith/repo-cortex/rulesets --input -
+```
+
+Keep the check names in step with `main`'s ruleset: a renamed job blocks every merge into the branch, too.
+
+Check the result, which only reads. The first command should list both rulesets, and the second `bypass_actors: []` for the history one:
+
+```bash
+gh api repos/alanbsmith/repo-cortex/rulesets --jq '.[] | "\(.id)\t\(.name)"'
+gh api repos/alanbsmith/repo-cortex/rulesets/<id of prerelease/alpha history> --jq '{rules: [.rules[].type], bypass_actors}'
+```
+
+### Dry run, step by step
+
+A dry run goes through everything except the publish and the GitHub release. Try one before the first release, and whenever you change the workflow.
+
+1. In GitHub, open Actions > Release > Run workflow.
+2. Choose the branch or tag to run it on, and leave `dry-run` on. Or run `gh workflow run release.yml --ref <ref> -f dry-run=true`.
+3. Wait for Verify, CI and Pack. The Publish and GitHub release jobs are skipped.
+4. In the Pack job's log, read the file list that `npm publish --dry-run` prints. It's what the package would contain.
+5. Download the `tarballs` artifact from the run. For a stable dry run, read `release-notes.md` as the GitHub release would show it.
+
+A stable dry run from a branch checks the release that the `package.json` version would make, so the changelog needs that version's dated entry. A dry run on a tag that isn't on `main` warns instead of failing.
+
+GitHub lets you run a workflow by hand only once its file is on the default branch, so the first dry run can't start until `release.yml` is on `main`. After that, it can run against any branch that has the file.
+
+A dry run on `prerelease/alpha` shows the computed alpha version in the Verify and Pack logs and the `--tag alpha` flag in the publish dry run. It needs no changelog entry and writes no `release-notes.md`.
+
+A dry run doesn't exercise the token exchange with npm. Only a real release shows that the trusted publisher settings are right.
+
+### One-time npm setup
+
+The owner does this once, in this order. Step 2 is already done for this package: `0.1.0-bootstrap.0` is on npm. The steps stay here as a record of what was done.
+
+1. Reserve the `@repo-cortex` org on npm. Run `npm login`. `npm view repo-cortex` should say the package isn't found.
+2. Publish a bootstrap build by hand, once, with two-factor authentication. npm can configure a trusted publisher only for a package that exists.
+
+   ```bash
+   pnpm install --frozen-lockfile
+   # set "version" in package.json to 0.1.0-bootstrap.0; don't commit it
+   mkdir /tmp/repo-cortex-bootstrap
+   pnpm pack --pack-destination /tmp/repo-cortex-bootstrap
+   npm publish /tmp/repo-cortex-bootstrap/repo-cortex-0.1.0-bootstrap.0.tgz --access public --tag bootstrap --provenance=false
+   git checkout -- package.json
+   ```
+
+3. Set up the [`release` environment](#the-release-environment) in GitHub, and run a [dry run](#dry-run-step-by-step).
+4. On npmjs.com, open the package's Settings > Trusted Publisher > GitHub Actions. Use owner `alanbsmith`, repository `repo-cortex`, workflow filename `release.yml` and environment `release`. Tick **Allow npm publish** only. Or run `npm trust github repo-cortex --file release.yml --repo alanbsmith/repo-cortex --env release --allow-publish` (check `npm trust --help` first). The fields are case-sensitive, and npm doesn't check them when you save. npm expires a trusted publisher that has no successful publish within 2 days, so do this step last and push the tag the same day.
+5. After the release is on npm, run `npm deprecate "repo-cortex@0.1.0-bootstrap.0" "Superseded by 0.1.0"`. Then, in Settings > Publishing access, choose "Require two-factor authentication and disallow tokens". Trusted publishing keeps working.
+
+Provenance needs a public source repository, so the repo must be public before the first release.
+
+### The `release` environment
+
+The Publish job names `environment: release`, and this environment is the real guard on publishing. npm's trusted publisher checks the repository, the workflow file and the environment name, but not the branch or tag. Without a limit on the environment, anyone who can push a branch could edit `release.yml` there, run it, and publish with valid provenance. So the environment does two things:
+
+- It allows only version tags (`v*`) and the `prerelease/alpha` branch, so a workflow run from any other branch can't use it. The `v*` tag ruleset (see [Repository settings](#repository-settings)) then limits who can create a release tag.
+- It requires the owner to approve a run before the Publish job starts. This stops anyone who isn't an administrator of the repo. An administrator (today only the owner) can bypass the review and start the job without approval, because the setup below leaves bypass on.
+
+GitHub creates a missing environment with no protection the first time a workflow names it, so set this up before the dry run and the first tag. The setup is:
+
+- Deployment branches and tags: **Selected branches and tags**, which the API calls `deployment_branch_policy` `{"protected_branches": false, "custom_branch_policies": true}`.
+- Two allowed refs: the tag pattern `v*` and the branch `prerelease/alpha`. No other branch is allowed.
+- Required reviewer: the owner (`alanbsmith`), with "Allow administrators to bypass" left on and `prevent_self_review` off, so a solo owner can approve their own release. To make approval strict for administrators too, clear **Allow administrators to bypass configured protection rules** in the environment's settings. The REST `PUT` has no field for it.
+
+GitHub may refuse required reviewers and ref limits on a private repository, so make the repo public first. A refusal shows up as an error from the commands below.
+
+**In GitHub:** open Settings > Environments > New environment, and name it `release`. Tick **Required reviewers**, add the owner, leave **Prevent self-review** off, and save. Under **Deployment branches and tags**, choose **Selected branches and tags**, then Add deployment branch or tag rule, set the type to **Tag**, enter `v*` and save. Add the rule again with the type **Branch** and the name `prerelease/alpha`.
+
+**With the GitHub CLI:** run these in a signed-in `gh`, from any directory. They work in bash and fish. The user id `4818182` is the owner's; `gh api users/alanbsmith --jq .id` shows it.
+
+```bash
+echo '{"deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}, "prevent_self_review": false, "reviewers": [{"type": "User", "id": 4818182}]}' | gh api --method PUT repos/alanbsmith/repo-cortex/environments/release --input -
+gh api --method POST repos/alanbsmith/repo-cortex/environments/release/deployment-branch-policies -f name='v*' -f type=tag
+gh api --method POST repos/alanbsmith/repo-cortex/environments/release/deployment-branch-policies -f name='prerelease/alpha' -f type=branch
+```
+
+Each allowed ref is one more `POST` with its `name` and `type` (`tag` or `branch`). Don't add any other. An extra ref opens a path to publishing.
+
+Check the result, which only reads. It should print exactly two lines, `tag	v*` and `branch	prerelease/alpha`:
+
+```bash
+gh api repos/alanbsmith/repo-cortex/environments/release/deployment-branch-policies --paginate --jq '.branch_policies[] | "\(.type)\t\(.name)"'
+gh api repos/alanbsmith/repo-cortex/environments/release --jq '.protection_rules'
+```
+
+The second command lists the `required_reviewers` rule with the owner and `prevent_self_review: false`, and a `branch_policy` rule.
+
+If the first command lists any ref other than these two, delete it in Settings > Environments > release, and run the command again. Do this before configuring npm trust.

@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { parse, setKeys } from "../src/frontmatter.ts";
@@ -8,6 +8,7 @@ import { init, snippet } from "../src/init.ts";
 import { headingSlug, isDate, resolveDir } from "../src/repo.ts";
 import { list } from "../src/list.ts";
 import { installSkills } from "../src/skill.ts";
+import { packageVersion, pinCommands, versionRange } from "../src/pin.ts";
 import { newDecision } from "../src/decision.ts";
 import { check } from "../src/check.ts";
 import { decision, makeRepo, read, tempDir, write } from "./helpers.ts";
@@ -128,7 +129,9 @@ describe("init", () => {
     init({ root, dir: "docs/cortex", repo: null });
     const readme = read(root, "docs/cortex/README.md");
     expect(readme).toContain("[AGENTS.md](../../AGENTS.md)");
-    expect(readme).toContain("npx repo-cortex check --dir docs/cortex");
+    expect(readme).toContain(
+      `npx repo-cortex@${versionRange(packageVersion)} check --dir docs/cortex`,
+    );
     expect(snippet("docs/cortex")).toContain(
       'decision "<title>" --dir docs/cortex',
     );
@@ -269,6 +272,103 @@ test("skill installs into the project's .claude/skills, and --force replaces it"
   expect(existsSync(join(root, ".claude/skills/build-cortex/stale.md"))).toBe(
     false,
   );
+});
+
+describe("pinning the CLI version", () => {
+  const unpinned = /npx repo-cortex(?=\s|$|[`"'])/m;
+  const skillFiles = (dir: string): string[] =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+      e.isDirectory()
+        ? skillFiles(join(dir, e.name))
+        : e.name.endsWith(".md")
+          ? [join(dir, e.name)]
+          : [],
+    );
+
+  test("a range holds the minor in 0.x, the major from 1.0, and a prerelease pins itself", () => {
+    expect(versionRange("0.1.0")).toBe("0.1");
+    expect(versionRange("0.2.7")).toBe("0.2");
+    expect(versionRange("1.4.2")).toBe("1");
+    expect(versionRange("12.0.0")).toBe("12");
+    expect(versionRange("1.0.0+sha.123")).toBe("1");
+    expect(versionRange("0.3.1+sha.123")).toBe("0.3");
+    expect(versionRange("0.2.0-alpha.3+sha.123")).toBe("0.2.0-alpha.3");
+    expect(versionRange("0.2.0-alpha.3")).toBe("0.2.0-alpha.3");
+    for (const bad of [
+      "",
+      "1",
+      "1.0",
+      "v1.0.0",
+      "1.0.0.0",
+      "latest",
+      "01.0.0x",
+    ])
+      expect(() => versionRange(bad)).toThrow(/valid semantic version/);
+    expect(versionRange("0.1.0-bootstrap.0")).toBe("0.1.0-bootstrap.0");
+  });
+
+  test("pins the command and nothing else", () => {
+    expect(
+      pinCommands(
+        '`npx repo-cortex check` and repo-cortex list, in cortex/repo-cortex.md, not npx repo-cortex@0.1 or npx repo-cortex-x, npx repo-cortex.tgz or npx repo-cortex/bin/repo-cortex.js. "npx repo-cortex"\nnpx repo-cortex',
+        "0.3.1",
+      ),
+    ).toBe(
+      '`npx repo-cortex@0.3 check` and repo-cortex list, in cortex/repo-cortex.md, not npx repo-cortex@0.1 or npx repo-cortex-x, npx repo-cortex.tgz or npx repo-cortex/bin/repo-cortex.js. "npx repo-cortex@0.3"\nnpx repo-cortex@0.3',
+    );
+  });
+
+  test("the installed skill names the package's range, and the source stays unpinned", () => {
+    const sourceDir = join(import.meta.dirname, "../skills/build-cortex");
+    const sourceFiles = skillFiles(sourceDir);
+    const before = sourceFiles.map((f) => readFileSync(f));
+    const source = read(sourceDir, "SKILL.md");
+    const root = tempDir();
+    installSkills({ root });
+    const range = versionRange(packageVersion);
+    const dest = join(root, ".claude/skills/build-cortex");
+    const installed = read(dest, "SKILL.md");
+    expect(installed).toContain(`npx repo-cortex@${range} check`);
+    for (const file of skillFiles(dest)) {
+      expect(readFileSync(file, "utf8")).not.toMatch(unpinned);
+    }
+    sourceFiles.forEach((f, i) =>
+      expect(readFileSync(f).equals(before[i]!)).toBe(true),
+    );
+    expect(source).toMatch(unpinned);
+    expect(source).not.toContain("npx repo-cortex@");
+    expect(installed).toContain(
+      "node <path-to-repo-cortex>/bin/repo-cortex.js",
+    );
+  });
+
+  test("a prerelease skill install pins the exact version", () => {
+    const root = tempDir();
+    installSkills({ root, version: "0.2.0-alpha.3" });
+    const installed = read(root, ".claude/skills/build-cortex/SKILL.md");
+    expect(installed).toContain("npx repo-cortex@0.2.0-alpha.3 check");
+    expect(installed).not.toMatch(unpinned);
+  });
+
+  test("init and snippet write pinned commands", () => {
+    const root = tempDir();
+    write(root, "AGENTS.md", "# Agents\n");
+    init({ root, dir: "cortex", repo: null, version: "1.4.2" });
+    for (const file of [
+      read(root, "cortex/README.md"),
+      read(root, D1),
+      snippet("cortex", "1.4.2"),
+    ]) {
+      expect(file).toContain("npx repo-cortex@1 ");
+      expect(file).not.toMatch(unpinned);
+    }
+    expect(snippet("cortex")).toContain(
+      `npx repo-cortex@${versionRange(packageVersion)} check`,
+    );
+    expect(snippet("cortex", "0.2.0-alpha.3")).toContain(
+      "npx repo-cortex@0.2.0-alpha.3 check",
+    );
+  });
 });
 
 /** Run the CLI in `root` and return its exit code. */
