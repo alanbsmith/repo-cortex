@@ -43,6 +43,30 @@ describe("parseBody", () => {
     expect(body.breaking).toBe("");
   });
 
+  it("keeps a comment inside a code fence as written", () => {
+    const body = parseBody(
+      "## Release Notes\n\nUse it:\n\n```md\n<!-- if:public -->\nx\n<!-- endif:public -->\n```\n\n<!-- gone -->Done.\n",
+    );
+    expect(body.notes).toBe(
+      "Use it:\n\n```md\n<!-- if:public -->\nx\n<!-- endif:public -->\n```\n\nDone.",
+    );
+  });
+
+  it("keeps an unclosed comment in a fence and the sections after it", () => {
+    const body = parseBody(
+      "## Release Notes\n\n```md\n<!-- never closed\n```\n\n## Breaking Changes\n\nUse `--x`.\n",
+    );
+    expect(body.notes).toContain("<!-- never closed");
+    expect(body.breaking).toBe("Use `--x`.");
+  });
+
+  it("keeps a comment inside an inline code span", () => {
+    const body = parseBody(
+      "## Release Notes\n\nWrite `<!--` to open one <!-- hidden -->.\n",
+    );
+    expect(body.notes).toBe("Write `<!--` to open one .");
+  });
+
   it("leaves a normal template body alone", () => {
     const body = parseBody(
       "## Summary\n\nx\n\n## Release Category\n\n<!-- Pick one. -->\nCheck\n\n## Release Notes\n\nNew rule.\n",

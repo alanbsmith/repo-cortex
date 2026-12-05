@@ -36,18 +36,50 @@ export interface Body {
 /** A placeholder for "nothing", alone or as a single bullet: `None`, `n/a`, `-`, `- None`, `* N/A`. */
 const EMPTY = /^(?:[-*+]\s+)?(none|n\/a|-)\.?$/i;
 
-/**
- * Removes HTML comments. One pass can leave a new `<!--` behind (`<!<!-- x -->-- y`), so it repeats until
- * nothing changes. A `<!--` with no `-->` hides the rest of the body on GitHub, so it and what follows go too.
- */
-function stripComments(text: string): string {
-  let out = text;
+const CODE_SPAN = /(`+)(?!`)[^\n]*?(?<!`)\1(?!`)/g;
+
+/** Strips the comments from lines outside a code fence. Returns the text and whether an unclosed `<!--` cut it short. */
+function stripOutside(text: string): { text: string; cut: boolean } {
+  // Inline code spans keep a literal `<!--`; hide them behind placeholders while the comments go.
+  const spans: string[] = [];
+  let out = text.replace(CODE_SPAN, (m) => `\uE000${spans.push(m) - 1}\uE001`);
+  // One pass can leave a new `<!--` behind (`<!<!-- x -->-- y`), so repeat until nothing changes.
   for (let prev = ""; prev !== out;) {
     prev = out;
     out = out.replace(/<!--[\s\S]*?-->/g, "");
   }
   const open = out.indexOf("<!--");
-  return open < 0 ? out : out.slice(0, open);
+  if (open >= 0) out = out.slice(0, open);
+  out = out.replace(/\uE000(\d+)\uE001/g, (_, n) => spans[Number(n)]!);
+  return { text: out, cut: open >= 0 };
+}
+
+/**
+ * Removes HTML comments, except inside code fences and inline code, which GitHub shows as written. A
+ * `<!--` with no `-->` hides the rest of the body on GitHub, so outside a fence it and what follows go too.
+ * A comment that holds a fence line (`<!--\n```\n-->`) isn't recognized: the fence opens and the comment stays.
+ */
+function stripComments(text: string): string {
+  const inFence = fenceTracker();
+  const chunks: { fenced: boolean; lines: string[] }[] = [];
+  for (const line of text.split("\n")) {
+    const fenced = inFence(line);
+    const last = chunks.at(-1);
+    if (last?.fenced === fenced) last.lines.push(line);
+    else chunks.push({ fenced, lines: [line] });
+  }
+  const kept: string[] = [];
+  for (const chunk of chunks) {
+    const joined = chunk.lines.join("\n");
+    if (chunk.fenced) {
+      kept.push(joined);
+      continue;
+    }
+    const { text: stripped, cut } = stripOutside(joined);
+    kept.push(stripped);
+    if (cut) break;
+  }
+  return kept.join("\n");
 }
 
 /** Reads the template's sections out of a PR body. Missing sections are absent from `sections`. */

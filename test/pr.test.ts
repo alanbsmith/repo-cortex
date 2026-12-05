@@ -179,3 +179,18 @@ describe("checkPr", () => {
     ).toEqual([]);
   });
 });
+
+describe("checkPr with a comment in a code fence", () => {
+  it("still reads the Breaking Changes after an unclosed `<!--` in a fence", () => {
+    expect(
+      checkPr({
+        title: "feat(cli)!: Drop a flag",
+        body: body(
+          "CLI",
+          "Write:\n\n```md\n<!-- never closed\n```",
+          "Use `--x`.",
+        ),
+      }),
+    ).toEqual([]);
+  });
+});
