@@ -230,7 +230,12 @@ jobs:
           # A rerun of an older alpha must not move `alpha` backward. The publish job has no checkout, so the
           # comparison is inline. Exit 0 means the current tag is newer, 1 that it isn't, 2 that a version didn't parse.
           if [ "${#tag_flag[@]}" -gt 0 ]; then
-            current="$(npm view repo-cortex dist-tags.alpha 2>/dev/null || true)"
+            # A tag that doesn't exist prints nothing and exits 0, which is the first alpha. A failed lookup exits
+            # nonzero, and must not be read as "no tag".
+            if ! current="$(npm view repo-cortex dist-tags.alpha)"; then
+              echo "::error::Couldn't read the alpha tag from npm. Rerun the job."
+              exit 1
+            fi
             if [ -n "$current" ]; then
               status=0
               node -e '
