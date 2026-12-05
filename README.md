@@ -22,7 +22,7 @@ The code and the tracker say what and when. They rarely say why. The cortex is w
 
 ## Quick start
 
-You need Node.js 24 or later. Run these commands from the root of the repo you want a cortex in.
+With the npm build, you need Node.js 24 or later. Run its commands from the root of the repo you want a cortex in.
 
 ### With an agent
 
@@ -54,7 +54,7 @@ npx repo-cortex check
 
 ### From a clone
 
-To run the latest source instead of the npm build, you need Node.js 26 and pnpm ([CONTRIBUTING.md](CONTRIBUTING.md#setup) has the details). Clone repo-cortex next to your repo, then run the same commands as `pnpm cortex <command>`, with `-C` pointing at your repo:
+To run the latest source instead of the npm build, you need Node.js 26 and pnpm ([CONTRIBUTING.md](CONTRIBUTING.md#setup) has the details). Clone repo-cortex next to your repo, then run the same commands as `pnpm cortex <command>`, with `-C` pointing at your repo. Start in the folder that holds your repo:
 
 ```bash
 git clone https://github.com/alanbsmith/repo-cortex

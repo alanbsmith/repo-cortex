@@ -1,6 +1,6 @@
 ---
 summary: Start here. What the cortex holds, where everything else lives, and how to keep it current.
-updated: 2026-12-02
+updated: 2026-12-04
 ---
 
 # The cortex
@@ -9,17 +9,18 @@ The cortex holds the **why** behind repo-cortex: why it's built this way, why th
 
 ## Where things live
 
-| You need                                 | Look in                                                                                                                                                       |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| What we're building and how to use it    | [The package README](../README.md)                                                                                                                            |
-| What's planned, in progress or done      | The [Repo Cortex board](https://github.com/users/alanbsmith/projects/5) and the [issues](https://github.com/alanbsmith/repo-cortex/issues), read live (below) |
-| How to change the code, commands, layout | [CLAUDE.md](../CLAUDE.md)                                                                                                                                     |
-| How to build a cortex in another repo    | [The build-cortex skill](../skills/build-cortex/SKILL.md)                                                                                                     |
-| Why something is the way it is           | [decisions/](decisions/) in this folder                                                                                                                       |
-| What's undecided or deferred             | [open-questions.md](open-questions.md)                                                                                                                        |
-| Where things stand right now             | [now.md](now.md)                                                                                                                                              |
-| The project's own jargon                 | [glossary.md](glossary.md)                                                                                                                                    |
-| Why a milestone exists and its lessons   | [milestones/](milestones/)                                                                                                                                    |
+| You need                                        | Look in                                                                                                                                                       |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| What we're building and how to use it           | [The package README](../README.md)                                                                                                                            |
+| What's planned, in progress or done             | The [Repo Cortex board](https://github.com/users/alanbsmith/projects/5) and the [issues](https://github.com/alanbsmith/repo-cortex/issues), read live (below) |
+| How to set up, run the commands and submit work | [CONTRIBUTING.md](../CONTRIBUTING.md)                                                                                                                         |
+| The module map and code conventions             | [CLAUDE.md](../CLAUDE.md)                                                                                                                                     |
+| How to build a cortex in another repo           | [The build-cortex skill](../skills/build-cortex/SKILL.md)                                                                                                     |
+| Why something is the way it is                  | [decisions/](decisions/) in this folder                                                                                                                       |
+| What's undecided or deferred                    | [open-questions.md](open-questions.md)                                                                                                                        |
+| Where things stand right now                    | [now.md](now.md)                                                                                                                                              |
+| The project's own jargon                        | [glossary.md](glossary.md)                                                                                                                                    |
+| Why a milestone exists and its lessons          | [milestones/](milestones/)                                                                                                                                    |
 
 ## Reading live status
 
