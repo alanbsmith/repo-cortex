@@ -35,11 +35,23 @@ export interface Body {
 /** A placeholder for "nothing", alone or as a single bullet: `None`, `n/a`, `-`, `- None`, `* N/A`. */
 const EMPTY = /^(?:[-*+]\s+)?(none|n\/a|-)\.?$/i;
 
+/**
+ * Removes HTML comments. One pass can leave a new `<!--` behind (`<!<!-- x -->-- y`), so it repeats until
+ * nothing changes. A `<!--` with no `-->` hides the rest of the body on GitHub, so it and what follows go too.
+ */
+function stripComments(text: string): string {
+  let out = text;
+  for (let prev = ""; prev !== out;) {
+    prev = out;
+    out = out.replace(/<!--[\s\S]*?-->/g, "");
+  }
+  const open = out.indexOf("<!--");
+  return open < 0 ? out : out.slice(0, open);
+}
+
 /** Reads the template's sections out of a PR body. Missing sections are absent from `sections`. */
 export function parseBody(body: string | null | undefined): Body {
-  const text = (body ?? "")
-    .replace(/\r\n/g, "\n")
-    .replace(/<!--[\s\S]*?-->/g, "");
+  const text = stripComments((body ?? "").replace(/\r\n/g, "\n"));
   const sections = new Map<string, string>();
   let current: string | undefined;
   let lines: string[] = [];

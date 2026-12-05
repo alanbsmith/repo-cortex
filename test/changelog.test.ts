@@ -27,6 +27,30 @@ const pr = (
 });
 
 describe("parseBody", () => {
+  it("strips nested comments until none are left", () => {
+    const body = parseBody(
+      "## Release Notes\n\nBefore <!<!-- x -->-- hidden --> after.\n",
+    );
+    expect(body.notes).toBe("Before  after.");
+    expect(body.notes).not.toContain("<!--");
+  });
+
+  it("drops an unclosed comment and what follows it", () => {
+    const body = parseBody(
+      "## Release Notes\n\nKept.\n\n<!-- never closed\n\n## Breaking Changes\n\nHidden.\n",
+    );
+    expect(body.notes).toBe("Kept.");
+    expect(body.breaking).toBe("");
+  });
+
+  it("leaves a normal template body alone", () => {
+    const body = parseBody(
+      "## Summary\n\nx\n\n## Release Category\n\n<!-- Pick one. -->\nCheck\n\n## Release Notes\n\nNew rule.\n",
+    );
+    expect(body.category).toBe("Check");
+    expect(body.notes).toBe("New rule.");
+  });
+
   it("treats a bulleted placeholder as empty", () => {
     for (const text of ["- None", "* N/A", "- -", "+ none."]) {
       const body = parseBody(
