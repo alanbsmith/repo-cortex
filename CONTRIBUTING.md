@@ -158,7 +158,7 @@ The owner changes settings and rulesets directly in GitHub. The repo keeps no se
 
 For rulesets, the owner sets these up in GitHub ([issue #2](https://github.com/alanbsmith/repo-cortex/issues/2)):
 
-- `main` takes changes only through a pull request that passes all the [checks above](#checks-that-run-on-every-pr). It can't be force-pushed or deleted.
+- `main` takes changes only through a pull request that passes all the [checks above](#checks-that-run-on-every-pr). It can't be force-pushed or deleted. The `PR description` check isn't on the live ruleset yet: the owner adds it once it has run, because GitHub offers a check to require only after it has reported on some commit.
 - Version tags (`v*`) are restricted to the owner.
 - `prerelease/alpha` has two rulesets: one nobody can bypass that stops deletion and force pushes, and one that requires pull requests and the same checks as `main`, which the forward-merge token may bypass. See [Keeping `prerelease/alpha` up to date](#keeping-prerelease-alpha-up-to-date).
 
@@ -320,7 +320,7 @@ echo '{
 }' | gh api --method POST repos/alanbsmith/repo-cortex/rulesets --input -
 ```
 
-**Pull requests and checks.** Create another branch ruleset named `prerelease/alpha`, Active, with the same target. Add the token's actor to the **Bypass list**, with **Always** allow (the Repository admin role, since the token acts as the owner from [step 2](#setup)). Tick **Require a pull request before merging** with 0 required approvals and only **Merge** as the allowed merge method (merge commits keep a milestone's history intact), then **Require status checks to pass** with **Require branches to be up to date before merging** off, and add the same checks as `main` (from GitHub Actions): Typecheck, Lint, Test, Docs, Node 24 runtime, Workflow security, Commit messages and PR title. Or run the command below. Repository role 5 is Repository admin, and `integration_id` 15368 is GitHub Actions.
+**Pull requests and checks.** Create another branch ruleset named `prerelease/alpha`, Active, with the same target. Add the token's actor to the **Bypass list**, with **Always** allow (the Repository admin role, since the token acts as the owner from [step 2](#setup)). Tick **Require a pull request before merging** with 0 required approvals and only **Merge** as the allowed merge method (merge commits keep a milestone's history intact), then **Require status checks to pass** with **Require branches to be up to date before merging** off, and add the same checks as `main` will have (from GitHub Actions): Typecheck, Lint, Test, Docs, Node 24 runtime, Workflow security, Commit messages, PR title and PR description. Or run the command below. Repository role 5 is Repository admin, and `integration_id` 15368 is GitHub Actions.
 
 ```bash
 echo '{
@@ -349,7 +349,8 @@ echo '{
         {"context": "Node 24 runtime", "integration_id": 15368},
         {"context": "Workflow security", "integration_id": 15368},
         {"context": "Commit messages", "integration_id": 15368},
-        {"context": "PR title", "integration_id": 15368}
+        {"context": "PR title", "integration_id": 15368},
+        {"context": "PR description", "integration_id": 15368}
       ]
     }}
   ]
