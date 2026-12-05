@@ -244,6 +244,8 @@ Every push to the `prerelease/alpha` branch publishes an alpha, so a milestone c
 - **No GitHub release.** The GitHub release job is skipped. Nothing is tagged, because a tag on the branch would be mistaken for a stable release.
 - **Approval.** An alpha uses the same `release` environment as a stable release, so the owner approves each alpha publish unless they decide otherwise (see [The `release` environment](#the-release-environment)).
 
+A rerun of an older alpha is refused when the `alpha` tag already points at a newer version, so it can't move the tag backward.
+
 Never rewrite the branch (no force push, no history rewrite). A rewrite changes the commit count, so it can give a published alpha number to different code, and npm never lets a version be reused. Merge into it instead.
 
 To try the workflow without publishing, run it by hand on the branch with `dry-run` on. A real run by hand is allowed from a `v*` tag or the `prerelease/alpha` branch only. A push to any other branch doesn't start the workflow.
