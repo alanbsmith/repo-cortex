@@ -5,7 +5,7 @@ decided-by: owner
 date: 2026-12-02
 updated: 2026-12-02
 links: ["../../package.json", "../../.github/workflows/ci.yml"]
-superseded-by: 0019
+superseded-by: "0019"
 ---
 
 # 0007: The repo's tooling

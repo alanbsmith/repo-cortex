@@ -329,13 +329,13 @@ describe("decisions", () => {
       "Superseded, but no `superseded-by:` names the decision that replaced it.",
     );
     expect(errs).toContain(
-      "`superseded-by: 0099` doesn't match a decision in this cortex.",
+      '`superseded-by: "0099"` doesn\'t match a decision in this cortex.',
     );
     expect(errs).toContain(
       "Has `superseded-by:` but `status: accepted`. Set `status: superseded`.",
     );
     expect(errs).toContain(
-      "`supersedes: 0077` doesn't match a decision in this cortex.",
+      '`supersedes: "0077"` doesn\'t match a decision in this cortex.',
     );
   });
 
