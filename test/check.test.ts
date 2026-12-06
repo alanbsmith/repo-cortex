@@ -530,13 +530,30 @@ describe("against main", () => {
       D1,
       read(root, D1).replace("**Why:** a fresh", "**Why:** a different"),
     );
+    commit(root, "alpha edits a merged decision");
     expect(kinds(run(root), "warning")).toContain(`immutable:${D1}`);
     write(root, D1, read(root, D1).replace("a different", "a fresh"));
+    commit(root, "alpha restores it");
     git(root, ["rm", "-q", D1]);
     expect(
       run(root).some(
         (p) =>
           p.kind === "immutable" && p.message.includes("deleted or renamed"),
+      ),
+    ).toBe(true);
+    git(root, ["reset", "-q", "--hard"]);
+
+    // A decision main added later counts once it reaches the branch: renaming a cherry-picked one is caught.
+    const D2 = "cortex/decisions/0002-try-a-thing.md";
+    git(root, ["checkout", "-q", "main", "--", D2]);
+    commit(root, "alpha picks up 0002");
+    git(root, ["mv", D2, "cortex/decisions/0002-try-another-thing.md"]);
+    expect(
+      run(root).some(
+        (p) =>
+          p.kind === "immutable" &&
+          p.file === D2 &&
+          p.message.includes("deleted or renamed"),
       ),
     ).toBe(true);
   });

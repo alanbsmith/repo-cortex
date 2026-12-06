@@ -516,14 +516,16 @@ function checkMergedDecisions(
     return;
   }
   const here = new Set([...decisions.values()].map((f) => f.split("/").pop()));
-  // Only one this branch had at the merge base can have been deleted here; a newer one hasn't reached it yet.
+  // One this branch had at the merge base can have been deleted or renamed here. A newer one that main added
+  // since hasn't reached the branch, unless its number is here under another name: a rename.
   const atBase =
     ctx.base === null ? null : new Set(listAtRef(ctx.root, ctx.base, folder));
-  for (const name of listAtRef(ctx.root, ctx.mainRef, folder))
+  for (const name of listAtRef(ctx.root, ctx.mainRef, folder)) {
+    const number = decisionNumber(name);
     if (
-      decisionNumber(name) &&
+      number &&
       !here.has(name) &&
-      (!atBase || atBase.has(name))
+      (!atBase || atBase.has(name) || decisions.has(number))
     )
       ctx.add({
         file: `${folder}/${name}`,
@@ -531,6 +533,7 @@ function checkMergedDecisions(
         severity: "warning",
         message: `This decision is on ${ctx.mainRef} but was deleted or renamed. A decision is never removed; restore it, and record a change of mind as a new decision with \`supersedes:\`.`,
       });
+  }
 }
 
 /** Where a link points, or null for a link outside the repo (http:, mailto: and the like). */
