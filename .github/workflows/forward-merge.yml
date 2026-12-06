@@ -154,6 +154,10 @@ jobs:
             fi
             echo "prerelease/alpha moved (attempt ${attempt}); merging again."
             git reset --hard -q refs/remotes/origin/prerelease/alpha
+            # main may have moved on too, so look at its tip now. The check below must be about that commit, not
+            # the one the last attempt merged.
+            remote_git fetch --no-tags "$remote" +refs/heads/main:refs/remotes/origin/main '+refs/tags/*:refs/tags/*'
+            main_sha="$(git rev-parse refs/remotes/origin/main)"
             if git merge-base --is-ancestor "$main_sha" HEAD; then
               echo "prerelease/alpha already has ${main_sha}."
               exit 0
