@@ -78,6 +78,11 @@ interface Context {
   mainRef: string;
   /** False when the main ref doesn't resolve, so nothing counts as merged. */
   hasMain: boolean;
+  /**
+   * Where HEAD left the main ref (their merge base), or null when there is none. A decision this branch hasn't
+   * changed since then isn't compared with the main ref: a branch that is only behind it edited nothing.
+   */
+  base: string | null;
   staleDays: number;
   today: string;
   files: string[];
@@ -162,6 +167,7 @@ export function check({
     dir,
     mainRef,
     hasMain: refExists(root, mainRef),
+    base: git(root, ["merge-base", mainRef, "HEAD"])?.trim() || null,
     staleDays,
     today,
     files,
@@ -417,6 +423,10 @@ function checkDecision(
       severity: "warning",
       message: `Still \`status: proposed\` on ${ctx.mainRef}. The owner accepts or rejects each decision before it merges; set the status here.`,
     });
+  // A branch that only lags the main ref (an alpha release waiting its turn, a PR that hasn't caught up) didn't
+  // edit a decision it hasn't changed since the merge base, even if the main ref has since.
+  const atBase = ctx.base === null ? null : showAtRef(ctx.root, ctx.base, file);
+  if (atBase !== null && atBase.replace(/\r\n/g, "\n") === info.text) return;
   const before = words(mainData.body);
   const after = words(info.body);
   const bodyChanged = before.join(" ") !== after.join(" ");
@@ -506,14 +516,49 @@ function checkMergedDecisions(
     return;
   }
   const here = new Set([...decisions.values()].map((f) => f.split("/").pop()));
-  for (const name of listAtRef(ctx.root, ctx.mainRef, folder))
-    if (decisionNumber(name) && !here.has(name))
+  // The branch deleted or renamed a decision if it had it at the merge base, or deleted it in a commit since
+  // (merges included), or has it in HEAD but not in the working tree. One main added later, which the branch
+  // never had, hasn't reached it yet. The history is read only once a decision on main is missing here.
+  const atBase =
+    ctx.base === null ? null : new Set(listAtRef(ctx.root, ctx.base, folder));
+  let removed: Set<string> | undefined;
+  const removedHere = () =>
+    (removed ??= new Set([
+      ...(ctx.base === null
+        ? []
+        : (
+            git(ctx.root, [
+              "-c",
+              "core.quotePath=false",
+              "log",
+              "-m",
+              "--format=",
+              "--name-only",
+              "--no-renames",
+              "--diff-filter=D",
+              `${ctx.base}..HEAD`,
+              "--",
+              `./${folder}`,
+            ]) ?? ""
+          )
+            .split("\n")
+            .filter(Boolean)
+            .map((p) => p.split("/").pop()!)),
+      ...listAtRef(ctx.root, "HEAD", folder),
+    ]));
+  for (const name of listAtRef(ctx.root, ctx.mainRef, folder)) {
+    if (
+      decisionNumber(name) &&
+      !here.has(name) &&
+      (!atBase || atBase.has(name) || removedHere().has(name))
+    )
       ctx.add({
         file: `${folder}/${name}`,
         kind: "immutable",
         severity: "warning",
         message: `This decision is on ${ctx.mainRef} but was deleted or renamed. A decision is never removed; restore it, and record a change of mind as a new decision with \`supersedes:\`.`,
       });
+  }
 }
 
 /** Where a link points, or null for a link outside the repo (http:, mailto: and the like). */
