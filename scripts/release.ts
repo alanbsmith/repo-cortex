@@ -9,6 +9,8 @@ const USAGE = [
   "Usage: node scripts/release.ts <command>",
   "  version        print the version from package.json",
   "  check <tag>    fail unless the tag and CHANGELOG.md are ready to release",
+  "  tag-check <tag> <commit>",
+  "                 print `missing` if the tag doesn't exist and `at-commit` if it already points at the commit; fail if it points elsewhere",
   "  notes <tag>    print the changelog entry as GitHub release notes",
   "  alpha-version  print the alpha version for HEAD, like 0.2.0-alpha.7; writes nothing",
   "  set-version <version>",
@@ -149,6 +151,42 @@ const gitOut = (root: string, args: string[]): string | null => {
     return null;
   }
 };
+
+/**
+ * Whether `tag` is free to create on `commit`: `missing` if there's no such tag, `at-commit` if it already points
+ * at `commit` (a rerun). It throws if the tag is elsewhere, because a release tag is never moved.
+ */
+export function tagState(
+  root: string,
+  tag: string,
+  commit: string,
+): "missing" | "at-commit" {
+  if (!STABLE_TAG.test(tag)) {
+    fail(`Tag "${tag}" is not a stable release tag like v1.2.3.`);
+  }
+  const target = gitOut(root, [
+    "rev-parse",
+    "-q",
+    "--verify",
+    `${commit}^{commit}`,
+  ]);
+  if (!target) fail(`"${commit}" isn't a commit in this repository.`);
+  const ref = `refs/tags/${tag}`;
+  if (!gitOut(root, ["rev-parse", "-q", "--verify", ref])) return "missing";
+  const current = gitOut(root, [
+    "rev-parse",
+    "-q",
+    "--verify",
+    `${ref}^{commit}`,
+  ]);
+  if (!current) {
+    fail(`${tag} exists but doesn't point at a commit. A tag is never moved.`);
+  }
+  if (current === target) return "at-commit";
+  return fail(
+    `${tag} already exists and points at ${current}, not ${target}. A tag is never moved.`,
+  );
+}
 
 /**
  * The nearest stable `vX.Y.Z` tag in the history before `tag`, or null if there's none or `root` isn't a git
@@ -342,7 +380,7 @@ export function run(
   args: string[],
   env: NodeJS.ProcessEnv = process.env,
 ): string {
-  const [command, tag] = args;
+  const [command, tag, commit] = args;
   const needTag = (): string =>
     tag ?? fail(`"${command}" needs a tag, like v1.2.3.\n${USAGE}`);
   switch (command) {
@@ -351,6 +389,12 @@ export function run(
     case "check":
       check(root, needTag());
       return `${needTag()} is ready to release.`;
+    case "tag-check":
+      return tagState(
+        root,
+        needTag(),
+        commit ?? fail(`"tag-check" needs a commit.\n${USAGE}`),
+      );
     case "notes":
       return releaseNotes(root, needTag(), env);
     case "alpha-version":
