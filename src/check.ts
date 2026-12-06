@@ -301,6 +301,8 @@ function checkFrontMatter(
   if (!date) fail("No `date:`, the day it was decided.");
   else if (!isDate(date))
     fail(`\`date: ${date}\` isn't a real YYYY-MM-DD date.`);
+  if (data.redacted !== undefined && !isDate(data.redacted))
+    fail(`\`redacted: ${data.redacted}\` isn't a real YYYY-MM-DD date.`);
   // Only a decision that hasn't merged yet can still gain a decided-by; a merged one's front matter is settled.
   if (!data["decided-by"] && !isMerged(ctx, file))
     fail(
@@ -418,6 +420,19 @@ function checkDecision(
   const before = words(mainData.body);
   const after = words(info.body);
   if (before.join(" ") === after.join(" ")) return;
+  // Removing something that could be used against the repo, such as a credential detail, is the one change of
+  // meaning allowed. It is recorded with a new `redacted:` date, so a later edit without one still warns.
+  const redacted = data.redacted;
+  if (isDate(redacted) && redacted !== mainData.data?.redacted) {
+    fail({
+      line: info.bodyLine,
+      kind: "immutable",
+      severity: "warning",
+      fixable: false,
+      message: `Redacted on ${redacted}: the text changed since ${ctx.mainRef} to remove something that could be used against the repo.`,
+    });
+    return;
+  }
   const typo = looksLikeTypoFix(before, after);
   fail({
     line: info.bodyLine,

@@ -437,6 +437,45 @@ describe("against main", () => {
     expect(problems[0]?.fixable).toBe(false);
   });
 
+  test("a redaction with a new redacted: date is info; a later edit without a new date still warns", () => {
+    const root = makeRepo();
+    newDecision({
+      root,
+      dir: "cortex",
+      title: "Try a thing",
+      decidedBy: "owner",
+      date: "2026-12-01",
+    });
+    commit(root);
+    const redact = (text: string, date: string) =>
+      write(
+        root,
+        D1,
+        read(root, D1)
+          .replace(/^redacted: .*\n/m, "")
+          .replace("status:", `redacted: "${date}"\nstatus:`)
+          .replace(/\*\*Why:\*\* .*/, `**Why:** ${text}`),
+      );
+    redact("a reason with the sensitive part removed entirely", "2026-12-02");
+    let problems = run(root).filter((p) => p.kind === "immutable");
+    expect(problems).toHaveLength(1);
+    expect(problems[0]?.fixable).toBe(false);
+    expect(problems[0]?.message).toContain("Redacted on 2026-12-02");
+
+    commit(root);
+    redact("a completely different reason, edited again later", "2026-12-02");
+    problems = run(root).filter((p) => p.kind === "immutable");
+    expect(problems[0]?.fixable).toBeUndefined();
+
+    redact("a completely different reason, edited again later", "2026-12-03");
+    expect(run(root).find((p) => p.kind === "immutable")?.fixable).toBe(false);
+
+    redact("anything", "December");
+    expect(messages(root).some((m) => m.includes("`redacted: December`"))).toBe(
+      true,
+    );
+  });
+
   test("shape warnings on a merged decision are info, and decided-by isn't asked of it", () => {
     const root = makeRepo();
     write(
