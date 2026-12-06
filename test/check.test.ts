@@ -543,6 +543,24 @@ describe("against main", () => {
     ).toBe(true);
     git(root, ["reset", "-q", "--hard"]);
 
+    // The branch's own 0002 isn't a rename of the 0002 main added later, and main's renames aren't the branch's.
+    newDecision({
+      root,
+      dir: "cortex",
+      title: "Log more",
+      decidedBy: "owner",
+      date: "2026-12-01",
+      status: "accepted",
+    });
+    expect(run(root).filter((p) => p.kind === "immutable")).toEqual([]);
+    git(root, ["reset", "-q", "--hard"]);
+    git(root, ["clean", "-qfd"]);
+    git(root, ["checkout", "-q", "main"]);
+    git(root, ["mv", D1, "cortex/decisions/0001-keep-the-why.md"]);
+    commit(root, "main renames 0001");
+    git(root, ["checkout", "-q", "alpha"]);
+    expect(run(root).filter((p) => p.kind === "immutable")).toEqual([]);
+
     // A decision main added later counts once it reaches the branch: renaming a cherry-picked one is caught.
     const D2 = "cortex/decisions/0002-try-a-thing.md";
     git(root, ["checkout", "-q", "main", "--", D2]);
@@ -556,6 +574,13 @@ describe("against main", () => {
           p.message.includes("deleted or renamed"),
       ),
     ).toBe(true);
+    // And so is deleting it in a commit.
+    commit(root, "alpha renames 0002");
+    git(root, ["rm", "-q", "cortex/decisions/0002-try-another-thing.md"]);
+    commit(root, "alpha deletes it");
+    expect(run(root).some((p) => p.kind === "immutable" && p.file === D2)).toBe(
+      true,
+    );
   });
 
   test("shape warnings on a merged decision are info, and decided-by isn't asked of it", () => {
