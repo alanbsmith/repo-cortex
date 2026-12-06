@@ -319,7 +319,7 @@ The owner does this once, in this order. The workflow can't run before steps 1 a
 
    GitHub creates a missing environment with no limits the first time a workflow names it, so do this before the workflow can run. If the check lists any other ref, delete it in Settings > Environments > forward-merge.
 
-2. **Create the token and the secret.** The workflow's pushes must start other workflows, so the default `GITHUB_TOKEN` can't be used: its pushes start no CI and no alpha. Create a fine-grained personal access token (Settings > Developer settings > Personal access tokens > Fine-grained tokens) for this repository only, with **Contents**, **Pull requests** and **Workflows** each set to read and write. **Workflows** is needed because a push that changes anything under `.github/workflows/` is rejected without it. A GitHub App installation token isn't an option: it expires after an hour, and a stored secret can't renew it. A fine-grained token expires. When it does, runs fail at the first authenticated fetch or push, because the checkout uses the read-only token; make a new token and set the secret again. Save it as a secret of the environment, not of the repository, in Settings > Environments > forward-merge > Add environment secret, named `FORWARD_MERGE_TOKEN`, or run `gh secret set FORWARD_MERGE_TOKEN --env forward-merge --repo alanbsmith/repo-cortex`. The run fails with a message that names the secret when it is empty. Step 4 sets up the ruleset for it.
+2. **Create the token and the secret.** The workflow's pushes must start other workflows, so the default `GITHUB_TOKEN` can't be used: its pushes start no CI and no alpha. Create a fine-grained personal access token (Settings > Developer settings > Personal access tokens > Fine-grained tokens) for this repository only, with **Contents**, **Pull requests** and **Workflows** each set to read and write. **Workflows** is needed because a push that changes anything under `.github/workflows/` is rejected without it. A GitHub App installation token isn't an option: it expires after an hour, and a stored secret can't renew it. A fine-grained token expires. When it does, runs fail at the first authenticated fetch or push, because the checkout uses the read-only token; make a new token and set the secret again. Save it as a secret of the environment, not of the repository, in Settings > Environments > forward-merge > Add environment secret, named `FORWARD_MERGE_TOKEN`, or run `gh secret set FORWARD_MERGE_TOKEN --env forward-merge --repo alanbsmith/repo-cortex`. The run fails with a message that names the secret when it is empty.
 3. **Allow the branch in the `release` environment**, as [The `release` environment](#the-release-environment) says. The first push to `prerelease/alpha` starts the Release workflow, so the branch must be allowed first.
 4. **Create the [ruleset](#the-ruleset)** below, with the owner.
 5. **Create the branch from `main`:** `git push origin origin/main:refs/heads/prerelease/alpha`, or run `gh api --method POST repos/alanbsmith/repo-cortex/git/refs -f ref=refs/heads/prerelease/alpha -f sha="$(git rev-parse origin/main)"`. Its first push starts the Release workflow, which then waits for the owner's approval in the `release` environment. Don't create the branch before `v0.1.0` is published, or that run fails in Verify.
@@ -330,53 +330,9 @@ Check that merge commits are allowed in Settings > General > Pull Requests. They
 
 One ruleset protects the branch. Never rewrite or delete the branch: an alpha's number is a commit count, so rewriting the branch makes a later alpha reuse a number, and npm refuses to publish a version twice. The Release run then fails until the count passes the last published number.
 
-In Settings > Rules > Rulesets > New ruleset > New branch ruleset: name it `prerelease/alpha`, set Enforcement status to **Active**, and under Target branches choose Add target > Include by pattern and enter `prerelease/alpha`. Add the token's actor to the **Bypass list**, with **Always** allow (the actor for the token from [step 2](#setup)). Tick **Restrict deletions**, **Block force pushes** and **Require a pull request before merging** with 0 required approvals and only **Merge** as the allowed merge method (merge commits keep a milestone's history intact), then **Require status checks to pass** with **Require branches to be up to date before merging** off, and add the same checks as `main` will have (from GitHub Actions): Typecheck, Lint, Test, Docs, Node 24 runtime, Workflow security, Commit messages, PR title and PR description. Or run the command below. Repository role 5 is Repository admin, and `integration_id` 15368 is GitHub Actions.
+The ruleset blocks deleting the branch and force pushes. It requires a pull request with passing checks before a merge: the same checks as `main`, with merge commits as the only merge method, so a milestone's history stays intact. The forward-merge token from [step 2](#setup) is allowed to push to the branch. The owner sets it up in Settings > Rules > Rulesets.
 
-```bash
-echo '{
-  "name": "prerelease/alpha",
-  "target": "branch",
-  "enforcement": "active",
-  "conditions": {"ref_name": {"include": ["refs/heads/prerelease/alpha"], "exclude": []}},
-  "bypass_actors": [{"actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "always"}],
-  "rules": [
-    {"type": "deletion"},
-    {"type": "non_fast_forward"},
-    {"type": "pull_request", "parameters": {
-      "required_approving_review_count": 0,
-      "dismiss_stale_reviews_on_push": false,
-      "require_code_owner_review": false,
-      "require_last_push_approval": false,
-      "required_review_thread_resolution": false,
-      "allowed_merge_methods": ["merge"]
-    }},
-    {"type": "required_status_checks", "parameters": {
-      "strict_required_status_checks_policy": false,
-      "do_not_enforce_on_create": true,
-      "required_status_checks": [
-        {"context": "Typecheck", "integration_id": 15368},
-        {"context": "Lint", "integration_id": 15368},
-        {"context": "Test", "integration_id": 15368},
-        {"context": "Docs", "integration_id": 15368},
-        {"context": "Node 24 runtime", "integration_id": 15368},
-        {"context": "Workflow security", "integration_id": 15368},
-        {"context": "Commit messages", "integration_id": 15368},
-        {"context": "PR title", "integration_id": 15368},
-        {"context": "PR description", "integration_id": 15368}
-      ]
-    }}
-  ]
-}' | gh api --method POST repos/alanbsmith/repo-cortex/rulesets --input -
-```
-
-Keep the check names in step with `main`'s ruleset: a renamed job blocks every merge into the branch, too.
-
-Check the result, which only reads. The first command should list the ruleset, and the second its four rules and its one actor:
-
-```bash
-gh api repos/alanbsmith/repo-cortex/rulesets --jq '.[] | "\(.id)\t\(.name)"'
-gh api repos/alanbsmith/repo-cortex/rulesets/<id of prerelease/alpha> --jq '{rules: [.rules[].type], bypass_actors}'
-```
+Keep its required checks in step with `main`'s ruleset: a renamed job blocks every merge into the branch, too.
 
 ### Dry run, step by step
 
@@ -486,7 +442,7 @@ Set it up before the first run with a version. GitHub creates a missing environm
    gh api --method POST repos/alanbsmith/repo-cortex/environments/release-tag/deployment-branch-policies -f name='main' -f type=branch
    ```
 
-2. In GitHub, create a fine-grained personal access token (Settings > Developer settings > Personal access tokens > Fine-grained tokens) for this repository only, with **Contents** set to read and write and nothing else.
+2. In GitHub, create a fine-grained personal access token (Settings > Developer settings > Personal access tokens > Fine-grained tokens) for this repository only, with **Contents** set to read and write and nothing else. The token must be allowed to create `v*` tags under the tag ruleset; without that, the Tag job fails after approval.
 3. Save it as a secret of the environment, in Settings > Environments > release-tag > Add environment secret, named `RELEASE_TOKEN`. Or, from a terminal, run `gh secret set RELEASE_TOKEN --env release-tag --repo alanbsmith/repo-cortex`.
 
 Check the result, which only reads. The first command should print exactly one line, `branch	main`. The second lists the `required_reviewers` rule with the owner:
