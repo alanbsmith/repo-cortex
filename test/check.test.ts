@@ -503,6 +503,115 @@ describe("against main", () => {
     );
   });
 
+  test("a branch that only lags main isn't blamed for decisions main changed or added since", () => {
+    const root = makeRepo();
+    git(root, ["checkout", "-q", "-b", "alpha"]);
+    git(root, ["checkout", "-q", "main"]);
+    write(
+      root,
+      D1,
+      read(root, D1).replace("**Why:** a fresh", "**Why:** a rewritten"),
+    );
+    newDecision({
+      root,
+      dir: "cortex",
+      title: "Try a thing",
+      decidedBy: "owner",
+      date: "2026-12-01",
+      status: "accepted",
+    });
+    commit(root, "main moves on");
+    git(root, ["checkout", "-q", "alpha"]);
+    expect(run(root).filter((p) => p.kind === "immutable")).toEqual([]);
+
+    // An edit the branch makes itself is still compared with main, and so is a decision it deleted.
+    write(
+      root,
+      D1,
+      read(root, D1).replace("**Why:** a fresh", "**Why:** a different"),
+    );
+    commit(root, "alpha edits a merged decision");
+    expect(kinds(run(root), "warning")).toContain(`immutable:${D1}`);
+    write(root, D1, read(root, D1).replace("a different", "a fresh"));
+    commit(root, "alpha restores it");
+    git(root, ["rm", "-q", D1]);
+    expect(
+      run(root).some(
+        (p) =>
+          p.kind === "immutable" && p.message.includes("deleted or renamed"),
+      ),
+    ).toBe(true);
+    git(root, ["reset", "-q", "--hard"]);
+
+    // The branch's own 0002 isn't a rename of the 0002 main added later, and main's renames aren't the branch's.
+    newDecision({
+      root,
+      dir: "cortex",
+      title: "Log more",
+      decidedBy: "owner",
+      date: "2026-12-01",
+      status: "accepted",
+    });
+    expect(run(root).filter((p) => p.kind === "immutable")).toEqual([]);
+    git(root, ["reset", "-q", "--hard"]);
+    git(root, ["clean", "-qfd"]);
+    git(root, ["checkout", "-q", "main"]);
+    git(root, ["mv", D1, "cortex/decisions/0001-keep-the-why.md"]);
+    commit(root, "main renames 0001");
+    git(root, ["checkout", "-q", "alpha"]);
+    expect(run(root).filter((p) => p.kind === "immutable")).toEqual([]);
+
+    // A decision main added later counts once it reaches the branch: renaming a cherry-picked one is caught.
+    const D2 = "cortex/decisions/0002-try-a-thing.md";
+    git(root, ["checkout", "-q", "main", "--", D2]);
+    commit(root, "alpha picks up 0002");
+    git(root, ["mv", D2, "cortex/decisions/0002-try-another-thing.md"]);
+    expect(
+      run(root).some(
+        (p) =>
+          p.kind === "immutable" &&
+          p.file === D2 &&
+          p.message.includes("deleted or renamed"),
+      ),
+    ).toBe(true);
+    // And so is deleting it in a commit.
+    commit(root, "alpha renames 0002");
+    git(root, ["rm", "-q", "cortex/decisions/0002-try-another-thing.md"]);
+    commit(root, "alpha deletes it");
+    expect(run(root).some((p) => p.kind === "immutable" && p.file === D2)).toBe(
+      true,
+    );
+  });
+
+  test("a decision a branch's merge commit removed still counts as deleted", () => {
+    const root = makeRepo();
+    git(root, ["checkout", "-q", "-b", "alpha"]);
+    git(root, ["checkout", "-q", "main"]);
+    newDecision({
+      root,
+      dir: "cortex",
+      title: "Try a thing",
+      decidedBy: "owner",
+      date: "2026-12-01",
+      status: "accepted",
+    });
+    commit(root, "main adds 0002");
+    const D2 = "cortex/decisions/0002-try-a-thing.md";
+    git(root, ["checkout", "-q", "alpha"]);
+    git(root, ["checkout", "-q", "main", "--", D2]);
+    commit(root, "alpha picks up 0002");
+    git(root, ["checkout", "-q", "-b", "side"]);
+    write(root, "src/side.js", "");
+    commit(root, "side work");
+    git(root, ["checkout", "-q", "alpha"]);
+    git(root, ["merge", "-q", "--no-ff", "--no-commit", "side"]);
+    git(root, ["rm", "-q", D2]);
+    commit(root, "merge side, dropping 0002");
+    expect(run(root).some((p) => p.kind === "immutable" && p.file === D2)).toBe(
+      true,
+    );
+  });
+
   test("shape warnings on a merged decision are info, and decided-by isn't asked of it", () => {
     const root = makeRepo();
     write(
