@@ -516,36 +516,41 @@ function checkMergedDecisions(
     return;
   }
   const here = new Set([...decisions.values()].map((f) => f.split("/").pop()));
-  // The branch deleted or renamed a decision if it had it at the merge base, or deleted it in a commit since,
-  // or has it in HEAD but not in the working tree. One main added later, which the branch never had, hasn't
-  // reached it yet.
+  // The branch deleted or renamed a decision if it had it at the merge base, or deleted it in a commit since
+  // (merges included), or has it in HEAD but not in the working tree. One main added later, which the branch
+  // never had, hasn't reached it yet. The history is read only once a decision on main is missing here.
   const atBase =
     ctx.base === null ? null : new Set(listAtRef(ctx.root, ctx.base, folder));
-  const removed = new Set([
-    ...(ctx.base === null
-      ? []
-      : (
-          git(ctx.root, [
-            "log",
-            "--format=",
-            "--name-only",
-            "--no-renames",
-            "--diff-filter=D",
-            `${ctx.base}..HEAD`,
-            "--",
-            `./${folder}`,
-          ]) ?? ""
-        )
-          .split("\n")
-          .filter(Boolean)
-          .map((p) => p.split("/").pop()!)),
-    ...listAtRef(ctx.root, "HEAD", folder),
-  ]);
+  let removed: Set<string> | undefined;
+  const removedHere = () =>
+    (removed ??= new Set([
+      ...(ctx.base === null
+        ? []
+        : (
+            git(ctx.root, [
+              "-c",
+              "core.quotePath=false",
+              "log",
+              "-m",
+              "--format=",
+              "--name-only",
+              "--no-renames",
+              "--diff-filter=D",
+              `${ctx.base}..HEAD`,
+              "--",
+              `./${folder}`,
+            ]) ?? ""
+          )
+            .split("\n")
+            .filter(Boolean)
+            .map((p) => p.split("/").pop()!)),
+      ...listAtRef(ctx.root, "HEAD", folder),
+    ]));
   for (const name of listAtRef(ctx.root, ctx.mainRef, folder)) {
     if (
       decisionNumber(name) &&
       !here.has(name) &&
-      (!atBase || atBase.has(name) || removed.has(name))
+      (!atBase || atBase.has(name) || removedHere().has(name))
     )
       ctx.add({
         file: `${folder}/${name}`,

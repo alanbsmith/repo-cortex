@@ -583,6 +583,35 @@ describe("against main", () => {
     );
   });
 
+  test("a decision a branch's merge commit removed still counts as deleted", () => {
+    const root = makeRepo();
+    git(root, ["checkout", "-q", "-b", "alpha"]);
+    git(root, ["checkout", "-q", "main"]);
+    newDecision({
+      root,
+      dir: "cortex",
+      title: "Try a thing",
+      decidedBy: "owner",
+      date: "2026-12-01",
+      status: "accepted",
+    });
+    commit(root, "main adds 0002");
+    const D2 = "cortex/decisions/0002-try-a-thing.md";
+    git(root, ["checkout", "-q", "alpha"]);
+    git(root, ["checkout", "-q", "main", "--", D2]);
+    commit(root, "alpha picks up 0002");
+    git(root, ["checkout", "-q", "-b", "side"]);
+    write(root, "src/side.js", "");
+    commit(root, "side work");
+    git(root, ["checkout", "-q", "alpha"]);
+    git(root, ["merge", "-q", "--no-ff", "--no-commit", "side"]);
+    git(root, ["rm", "-q", D2]);
+    commit(root, "merge side, dropping 0002");
+    expect(run(root).some((p) => p.kind === "immutable" && p.file === D2)).toBe(
+      true,
+    );
+  });
+
   test("shape warnings on a merged decision are info, and decided-by isn't asked of it", () => {
     const root = makeRepo();
     write(
