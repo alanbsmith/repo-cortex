@@ -28,3 +28,4 @@ A fresh agent, starting only at the connectome's README and reading no source co
 - 2026-12-05: Recorded the milestone and proposed decision 0018.
 - 2026-12-05: Wrote the connectome path into the build-cortex skill (`references/connectome.md`) and added `Role` and `Cortex` columns to the `related-projects.md` template.
 - 2026-12-05: The owner accepted decision 0018, eval-kit decisions 0001 to 0014 and the connectome's decision 0001.
+- 2026-12-05: Finished. The cold read passed (#39), and every repo's PR merged. Two open questions whose triggers this milestone met (one agent instructions file, what 1.0 means) wait for Documentation planning.
