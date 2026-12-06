@@ -4,7 +4,7 @@ This page is for changing repo-cortex itself. To use it, start with the [README]
 
 ## Setup
 
-You need Node.js 26 (`.nvmrc` has the version) and [pnpm](https://pnpm.io/installation). `package.json` pins the pnpm version in `packageManager`. The published code runs on Node 24 or later ([decision 0010](cortex/decisions/0010-node-24-is-the-runtime-floor.md)), so don't use an API that only Node 26 has.
+You need Node.js 26 (`.nvmrc` has the version), [pnpm](https://pnpm.io/installation) and [Vale](https://vale.sh/docs/install) (`brew install vale` on macOS). `package.json` pins the pnpm version in `packageManager`. Vale isn't an npm package, so `pnpm install` doesn't add it, and `pnpm verify` fails without it. The published code runs on Node 24 or later ([decision 0010](cortex/decisions/0010-node-24-is-the-runtime-floor.md)), so don't use an API that only Node 26 has.
 
 ```bash
 git clone https://github.com/alanbsmith/repo-cortex
@@ -15,7 +15,7 @@ pnpm verify
 
 `pnpm install` also installs the git hooks. Before a commit, lint-staged lints and formats the staged files. Then commitlint checks the commit message. `git commit --no-verify` skips both, but CI still checks the PR.
 
-`pnpm verify` runs the typecheck, lint, format check, knip, tests and the cortex check. Run it before you commit. It doesn't run Vale, so also run `pnpm lint:docs` when you change the docs, the skill or the cortex (see [Writing style](#writing-style)).
+`pnpm verify` runs the typecheck, lint, format check, knip, tests, the cortex check and Vale ([decision 0019](cortex/decisions/0019-the-repos-tooling-with-vale-in-verify.md)). Run it before you commit.
 
 Other commands you'll use:
 
@@ -144,7 +144,7 @@ Run `pnpm check:cortex` after you edit the cortex.
 
 Write messages and docs in plain American English, with short sentences.
 
-[Vale](https://vale.sh) checks the Markdown in the docs, the skill and the cortex. Install it (`brew install vale`, or as [its docs](https://vale.sh/docs/install) say), then run:
+[Vale](https://vale.sh) checks the Markdown in the docs, the skill and the cortex. Install it (`brew install vale`, or as [its docs](https://vale.sh/docs/install) say). `pnpm verify` runs it, or run it on its own:
 
 ```bash
 pnpm lint:docs
