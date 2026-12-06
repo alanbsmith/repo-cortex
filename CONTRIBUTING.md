@@ -252,7 +252,17 @@ Never rewrite the branch (no force push, no history rewrite). A rewrite changes 
 
 To try the workflow without publishing, run it by hand on the branch with `dry-run` on. A real run by hand is allowed from a `v*` tag or the `prerelease/alpha` branch only. A push to any other branch doesn't start the workflow.
 
-To make a stable release from the branch, merge it into `main` with a merge commit, not a squash, so `main` keeps the branch's history. Then write the changelog entry, merge that to `main` and cut the release as in [Cutting a release](#cutting-a-release).
+To make a stable release from the branch, merge it into `main` with a merge commit, not a squash, so `main` keeps the branch's history. Open the pull request from a throwaway branch at the same commit, `merge/prerelease-alpha-into-main-<sha>`, never from `prerelease/alpha` itself. GitHub deletes a pull request's head branch when it merges, and the owner's bypass of the ruleset lets that deletion through. The commit in the name gives each release attempt its own branch, so a second run can't move the head of a pull request that's already open:
+
+```bash
+git fetch origin prerelease/alpha &&
+  sha=$(git rev-parse origin/prerelease/alpha) &&
+  branch="merge/prerelease-alpha-into-main-$(git rev-parse --short=7 "$sha")" &&
+  git push origin "${sha}:refs/heads/${branch}" &&
+  gh pr create --base main --head "$branch"
+```
+
+The changelog script leaves that pull request out and lists the pull requests merged into `prerelease/alpha` instead. Then write the changelog entry, merge that to `main` and cut the release as in [Cutting a release](#cutting-a-release).
 
 The first alpha needs the branch, the forward merge and the rulesets, which the owner sets up by hand ([below](#keeping-prerelease-alpha-up-to-date)). It also needs the `prerelease/alpha` allowed ref in [The `release` environment](#the-release-environment), and `v0.1.0` published. The alpha version can't be computed before then, so a push to the branch fails in Verify until `v0.1.0` exists.
 
