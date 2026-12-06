@@ -73,20 +73,77 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # A run with a version checks the commit named by `ref`; any other run checks the one it started on.
-          ref: ${{ inputs.version && inputs.ref || '' }}
           # The commit-on-main check, the release notes and the alpha version need history and tags.
           fetch-depth: 0
       - uses: $/.github/actions/setup
         with:
           cache: ""
+      # A run with a version names a commit by `ref`. Nothing from that commit runs until it is known to be on main:
+      # this step uses the workflow's own checkout, which is main (it refuses to run from anywhere else), and the
+      # next step is the first to check out the target.
+      - name: Resolve the commit to tag
+        id: target
+        if: inputs.version != ''
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_REF: ${{ inputs.ref }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -eu
+          if ! [[ "$INPUT_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::The version must be X.Y.Z, like 1.2.3."
+            exit 1
+          fi
+          if [ "$REF_TYPE" != "branch" ] || [ "$REF_NAME" != "main" ]; then
+            echo "::error::A run with a version must run from main, dry run or not. Run it from main."
+            exit 1
+          fi
+
+          # Fetch the branch by its full name: a tag called `main` must not stand in for it.
+          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+
+          if [[ "$INPUT_REF" =~ ^[0-9a-fA-F]{40}$ ]]; then
+            commit="$(git rev-parse --verify --quiet "${INPUT_REF}^{commit}" || true)"
+          else
+            commit="$(git rev-parse --verify --quiet "refs/remotes/origin/${INPUT_REF}^{commit}" || git rev-parse --verify --quiet "refs/tags/${INPUT_REF}^{commit}" || true)"
+          fi
+          if [ -z "$commit" ]; then
+            echo "::error::Can't resolve ref \"$INPUT_REF\" to a commit. Use a branch, a tag or a full commit SHA."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$commit" refs/remotes/origin/main; then
+            echo "::error::$commit ($INPUT_REF) isn't on main. Merge the release to main, then tag the commit there."
+            exit 1
+          fi
+
+          # The tag must not exist, or must already be on this commit (a rerun). It is never moved. This runs the
+          # workflow's own release.ts, not the target's, which may be too old to have the command.
+          state="$(node scripts/release.ts tag-check "v$INPUT_VERSION" "$commit")"
+          echo "v$INPUT_VERSION: $state"
+          tag_exists=false
+          if [ "$state" = "at-commit" ]; then
+            tag_exists=true
+          fi
+
+          # The target is checked with this same script, so none of its own code decides whether it can release.
+          cp scripts/release.ts "$RUNNER_TEMP/release.ts"
+          {
+            echo "commit=$commit"
+            echo "tag-exists=$tag_exists"
+          } >> "$GITHUB_OUTPUT"
+      - name: Check out the commit to tag
+        if: inputs.version != ''
+        env:
+          COMMIT: ${{ steps.target.outputs.commit }}
+        run: git checkout --detach "$COMMIT"
       - name: Check the tag and the changelog
         id: release
         env:
           EVENT_NAME: ${{ github.event_name }}
           INPUT_DRY_RUN: ${{ inputs.dry-run }}
           INPUT_VERSION: ${{ inputs.version }}
-          INPUT_REF: ${{ inputs.ref }}
+          TARGET_TAG_EXISTS: ${{ steps.target.outputs.tag-exists }}
           REF_TYPE: ${{ github.ref_type }}
           REF_NAME: ${{ github.ref_name }}
         run: |
@@ -101,20 +158,14 @@ jobs:
             alpha=true
           fi
 
-          # A version means this run tags a release and publishes nothing; the tag it makes starts the publish.
+          # A version means this run tags a release and publishes nothing; the tag it makes starts the publish. The
+          # step above has already made sure it runs from main and that its commit is on main. Its checks use the
+          # copy of release.ts taken before the target was checked out.
           tag_only=false
+          release_ts=scripts/release.ts
           if [ -n "$INPUT_VERSION" ]; then
             tag_only=true
-          fi
-
-          if [ "$tag_only" = "true" ] && [ "$alpha" = "true" ]; then
-            echo "::error::A version tags a stable release. Run it from main, not prerelease/alpha."
-            exit 1
-          fi
-
-          if [ "$tag_only" = "true" ] && [ "$dry_run" != "true" ] && { [ "$REF_TYPE" != "branch" ] || [ "$REF_NAME" != "main" ]; }; then
-            echo "::error::A real run with a version must run from main. Run it from main, or leave dry-run on."
-            exit 1
+            release_ts="$RUNNER_TEMP/release.ts"
           fi
 
           if [ "$dry_run" != "true" ] && [ "$REF_TYPE" != "tag" ] && [ "$alpha" != "true" ] && [ "$tag_only" != "true" ]; then
@@ -124,26 +175,27 @@ jobs:
 
           if [ "$alpha" = "true" ]; then
             # An alpha has no tag and no changelog entry, and its version is computed from the history.
-            version="$(node scripts/release.ts alpha-version)"
+            version="$(node "$release_ts" alpha-version)"
             tag=""
           elif [ "$REF_TYPE" = "tag" ]; then
-            version="$(node scripts/release.ts version)"
+            version="$(node "$release_ts" version)"
             tag="$REF_NAME"
           elif [ "$tag_only" = "true" ]; then
             # `release.ts check` below refuses a version that isn't a stable X.Y.Z or isn't the package version.
-            version="$(node scripts/release.ts version)"
+            version="$(node "$release_ts" version)"
             tag="v$INPUT_VERSION"
           else
             # A dry run from a branch checks the release the package.json version would make.
-            version="$(node scripts/release.ts version)"
+            version="$(node "$release_ts" version)"
             tag="v$version"
           fi
 
           commit="$(git rev-parse HEAD)"
 
-          if [ "$REF_TYPE" = "tag" ] || [ "$tag_only" = "true" ]; then
-            git fetch --no-tags origin main
-            if ! git merge-base --is-ancestor HEAD FETCH_HEAD; then
+          if [ "$REF_TYPE" = "tag" ]; then
+            # The branch by its full name: a tag called `main` must not stand in for it.
+            git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+            if ! git merge-base --is-ancestor HEAD refs/remotes/origin/main; then
               if [ "$dry_run" = "true" ]; then
                 echo "::warning::$tag's commit ($commit) isn't on main. A real release would fail here."
               else
@@ -154,17 +206,12 @@ jobs:
           fi
 
           if [ "$alpha" != "true" ]; then
-            node scripts/release.ts check "$tag"
+            node "$release_ts" check "$tag"
           fi
 
-          # The tag must not exist, or must already be on this commit (a rerun). It is never moved.
           tag_exists=false
-          if [ "$tag_only" = "true" ]; then
-            state="$(node scripts/release.ts tag-check "$tag" "$commit")"
-            echo "$state"
-            if [ "$state" = "at-commit" ]; then
-              tag_exists=true
-            fi
+          if [ "$tag_only" = "true" ] && [ "$TARGET_TAG_EXISTS" = "true" ]; then
+            tag_exists=true
           fi
 
           {

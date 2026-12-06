@@ -171,13 +171,17 @@ export function tagState(
     `${commit}^{commit}`,
   ]);
   if (!target) fail(`"${commit}" isn't a commit in this repository.`);
+  const ref = `refs/tags/${tag}`;
+  if (!gitOut(root, ["rev-parse", "-q", "--verify", ref])) return "missing";
   const current = gitOut(root, [
     "rev-parse",
     "-q",
     "--verify",
-    `refs/tags/${tag}^{commit}`,
+    `${ref}^{commit}`,
   ]);
-  if (!current) return "missing";
+  if (!current) {
+    fail(`${tag} exists but doesn't point at a commit. A tag is never moved.`);
+  }
   if (current === target) return "at-commit";
   return fail(
     `${tag} already exists and points at ${current}, not ${target}. A tag is never moved.`,

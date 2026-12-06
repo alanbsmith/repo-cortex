@@ -454,6 +454,14 @@ describe("tagState", () => {
     expect(tagState(root, "v1.2.3", old)).toBe("at-commit");
   });
 
+  it("fails on a tag that exists but isn't on a commit", () => {
+    const root = gitRepo();
+    git(root, ["tag", "v1.2.3", `${head(root)}^{tree}`]);
+    expect(() => tagState(root, "v1.2.3", head(root))).toThrow(
+      /doesn't point at a commit/,
+    );
+  });
+
   it("fails on a tag that isn't a stable version or a commit that doesn't exist", () => {
     const root = gitRepo();
     expect(() => tagState(root, "v1.2.3-alpha.1", head(root))).toThrow(
