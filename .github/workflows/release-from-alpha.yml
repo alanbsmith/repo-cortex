@@ -47,15 +47,7 @@ jobs:
           fi
 
           main_sha="$(gh api "$repo/git/ref/heads/main" --jq .object.sha)"
-          if ! alpha_sha="$(gh api "$repo/git/ref/heads/prerelease/alpha" --jq .object.sha 2>"$RUNNER_TEMP/alpha-error")"; then
-            if grep -q 'HTTP 404' "$RUNNER_TEMP/alpha-error"; then
-              echo "::notice::prerelease/alpha doesn't exist, so there is nothing to release into main."
-              exit 0
-            fi
-            cat "$RUNNER_TEMP/alpha-error"
-            echo "::error::Couldn't read prerelease/alpha."
-            exit 1
-          fi
+          alpha_sha="$(gh api "$repo/git/ref/heads/prerelease/alpha" --jq .object.sha)"
           ahead="$(gh api "$repo/compare/$main_sha...$alpha_sha" --jq .ahead_by)"
           if [ "$ahead" = 0 ]; then
             echo "::notice::prerelease/alpha has no changes to release into main."
