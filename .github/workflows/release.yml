@@ -154,6 +154,16 @@ jobs:
             exit 1
           fi
 
+          # GitHub can refuse to create a ref for a token with only Contents access when the commit's workflows differ
+          # from the default branch's. RELEASE_TOKEN stays Contents-only, so refuse such a target here. The Tag job
+          # checks again right before it creates the ref.
+          target_workflows="$(git rev-parse "$sha:.github/workflows" 2>/dev/null || true)"
+          main_workflows="$(git rev-parse refs/remotes/origin/main:.github/workflows 2>/dev/null || true)"
+          if [ "$target_workflows" != "$main_workflows" ]; then
+            echo "::error::.github/workflows at $sha differs from main's. Tag a commit whose workflows match main, usually main's tip."
+            exit 1
+          fi
+
           # The target's package.json and changelog are read as data and checked with this workflow's release.ts.
           data="$RUNNER_TEMP/target"
           mkdir "$data"
@@ -337,6 +347,28 @@ jobs:
           compare="$(gh api "repos/$GH_REPO/compare/$COMMIT...$main_sha" --jq .status)"
           if [ "$compare" != "ahead" ] && [ "$compare" != "identical" ]; then
             echo "::error::$COMMIT is no longer on main (main is at $main_sha, $compare). Nothing was tagged. Run Release again."
+            exit 1
+          fi
+
+          # GitHub can refuse a Contents-only token a ref at a commit whose workflows differ from main's. Compare the
+          # entries of .github/workflows (name and SHA, so equal lists mean equal trees) at the commit and at main's
+          # tip as it is now, and refuse here rather than fail at the API. A missing directory (404) counts as empty.
+          workflows() {
+            local listing
+            if ! listing="$(gh api "repos/$GH_REPO/contents/.github/workflows?ref=$1" --jq '[.[] | .name + " " + .sha] | sort | join("\n")' 2>"$err")"; then
+              if grep -q 'HTTP 404' "$err"; then
+                return 0
+              fi
+              cat "$err" >&2
+              echo "::error::Couldn't read .github/workflows at $1." >&2
+              return 1
+            fi
+            echo "$listing"
+          }
+          target_workflows="$(workflows "$COMMIT")"
+          main_workflows="$(workflows "$main_sha")"
+          if [ "$target_workflows" != "$main_workflows" ]; then
+            echo "::error::.github/workflows at $COMMIT differs from main's ($main_sha). Nothing was tagged. Tag a commit whose workflows match main, usually main's tip."
             exit 1
           fi
 
