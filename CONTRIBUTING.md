@@ -215,7 +215,7 @@ In npm, `^0.2.0`, `~0.2.0` and `0.2` all mean `>=0.2.0 <0.3.0`. While the versio
 3. Run `node scripts/release.ts check vX.Y.Z`. It fails unless the version, the tag and a dated changelog entry agree.
 4. Merge the change to `main` through a pull request.
 5. Run the Release workflow with the version and dry-run off. In GitHub, open Actions > Release > Run workflow, choose the `main` branch, enter the version and clear `dry-run`. A run with a version must run from `main`, dry run or not. Leave `ref` as `main`, or give a branch, tag or full SHA, such as the merge commit of the release PR if other changes merged after it. Verify resolves `ref` to a commit and checks that it is on `main` before it checks out or runs anything from it, using the workflow's own `release.ts`. It also checks that the commit is on `main` (a ref that isn't fails a dry run too), that `package.json` has that version, that `release.ts check vX.Y.Z` passes and that the tag doesn't exist, or already points at that commit (a rerun).
-6. Approve the **Tag the release** job in the `release-tag` environment. It creates the annotated tag `vX.Y.Z` on that commit with `RELEASE_TOKEN`, through the API, and never moves or deletes a tag. A run with a version runs no CI, pack or publish itself.
+6. Approve the **Tag the release** job in the `release-tag` environment. It checks once more that the commit is still on `main`, then creates the annotated tag `vX.Y.Z` on that commit with `RELEASE_TOKEN`, through the API. It never moves or deletes a tag. A run with a version runs no CI, pack or publish itself.
 7. The tag starts the tag-push run below. Approve its **Publish to npm** job in the `release` environment.
 
 To start the same run from a terminal instead, use `gh workflow run release.yml --ref main -f version=X.Y.Z -f dry-run=false`.
@@ -238,9 +238,9 @@ The tag, however it was made, runs the Release workflow. It works in this order:
 
 1. **Verify** refuses the run unless the tag's commit is on `main` and `release.ts check` passes.
 2. **CI** runs the same checks as a pull request on that commit.
-3. **Pack** builds the tarball once and writes the release notes from the changelog. It uploads both as an artifact.
-4. **Publish to npm** waits for the `release` environment, then publishes that tarball with provenance. If the version is already on npm, it skips the step, so a rerun is safe.
-5. **GitHub release** creates the release from the same tarball and notes. It stops if the release exists. It fails on a draft left by an interrupted run: delete the draft and rerun the job.
+3. **Pack** stops if its checkout isn't the commit Verify checked, builds the tarball once and writes the release notes from the changelog. It uploads both as an artifact.
+4. **Publish to npm** waits for the `release` environment, then fails if the tag no longer points at the built commit, and publishes that tarball with provenance. If the version is already on npm, it skips the step, so a rerun is safe.
+5. **GitHub release** checks the tag again, then creates the release from the same tarball and notes. It stops if the release exists. It fails on a draft left by an interrupted run: delete the draft and rerun the job.
 6. **Start the forward merge** runs `gh workflow run forward-merge.yml --ref main` with `GITHUB_TOKEN` (`actions: write`, on that job only). A dispatch made with `GITHUB_TOKEN` does start a workflow. It covers a tag pushed by hand too, so the tag reaches `prerelease/alpha` with no step from you.
 
 If a job fails, fix the cause and rerun the failed jobs. Don't move the tag after a publish.

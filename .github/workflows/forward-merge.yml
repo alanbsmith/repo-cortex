@@ -32,21 +32,14 @@ jobs:
     permissions:
       contents: read # the token below does the writing
     steps:
-      - name: Check that the token is set
-        env:
-          FORWARD_MERGE_TOKEN: ${{ secrets.FORWARD_MERGE_TOKEN }}
-        run: |
-          if [ -z "$FORWARD_MERGE_TOKEN" ]; then
-            echo "::error::The FORWARD_MERGE_TOKEN secret is not set. It is a secret of the forward-merge environment; CONTRIBUTING.md's 'Alpha releases' section says how to create it."
-            exit 1
-          fi
+      # The checkout reads with the default read-only token. FORWARD_MERGE_TOKEN goes only to the steps that push
+      # or open pull requests, and each git command passes it explicitly.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: prerelease/alpha
+          # The full ref: a tag with the same name as the branch must not stand in for it.
+          ref: refs/heads/prerelease/alpha
           # The merge needs both histories, and the tags.
           fetch-depth: 0
-          token: ${{ secrets.FORWARD_MERGE_TOKEN }}
-          # The token isn't left in .git/config; each git command below passes it explicitly.
           persist-credentials: false
       - name: Merge main
         id: merge
@@ -55,6 +48,10 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -eu
+          if [ -z "$FORWARD_MERGE_TOKEN" ]; then
+            echo "::error::The FORWARD_MERGE_TOKEN secret is not set. It is a secret of the forward-merge environment; CONTRIBUTING.md's 'Alpha releases' section says how to create it."
+            exit 1
+          fi
           # The merge commit needs an author. GitHub's Actions bot is a sensible one, since the workflow makes it.
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -70,9 +67,10 @@ jobs:
             GIT_AUTH_HEADER="AUTHORIZATION: basic ${auth}" git --config-env="http.https://github.com/.extraheader=GIT_AUTH_HEADER" "$@"
           }
 
-          # The tip of main now, which may be newer than the commit that started this run, and its tags.
-          remote_git fetch --tags "$remote" main
-          main_sha="$(git rev-parse FETCH_HEAD)"
+          # The tip of main now, which may be newer than the commit that started this run, and its tags. Branches are
+          # fetched by their full names, so a tag called `main` or `prerelease/alpha` can't stand in for them.
+          remote_git fetch --tags "$remote" +refs/heads/main:refs/remotes/origin/main
+          main_sha="$(git rev-parse refs/remotes/origin/main)"
 
           if git merge-base --is-ancestor "$main_sha" HEAD; then
             echo "prerelease/alpha already has ${main_sha}."
@@ -88,7 +86,7 @@ jobs:
           if git merge-base --is-ancestor HEAD "$main_sha" && git diff --quiet HEAD "$main_sha"; then
             missing=""
             for tag in $(git tag --list 'v[0-9]*' --merged "$main_sha" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' || true); do
-              if ! git merge-base --is-ancestor "$tag" HEAD; then
+              if ! git merge-base --is-ancestor "refs/tags/$tag" HEAD; then
                 missing="${missing} ${tag}"
               fi
             done
@@ -121,18 +119,18 @@ jobs:
               echo "::error::git merge failed without a conflict (see its output above)."
               exit 1
             fi
-            if remote_git push "$remote" HEAD:prerelease/alpha; then
+            if remote_git push "$remote" HEAD:refs/heads/prerelease/alpha; then
               echo "Merged ${main_sha} into prerelease/alpha."
               exit 0
             fi
             git reset --hard -q "$base"
-            remote_git fetch --no-tags "$remote" prerelease/alpha
-            if [ "$(git rev-parse FETCH_HEAD)" = "$base" ]; then
+            remote_git fetch --no-tags "$remote" +refs/heads/prerelease/alpha:refs/remotes/origin/prerelease/alpha
+            if [ "$(git rev-parse refs/remotes/origin/prerelease/alpha)" = "$base" ]; then
               echo "::error::The push was rejected, but prerelease/alpha hasn't moved. Check the push error above: a branch rule, or a token without bypass or workflows write access."
               exit 1
             fi
             echo "prerelease/alpha moved (attempt ${attempt}); merging again."
-            git reset --hard -q FETCH_HEAD
+            git reset --hard -q refs/remotes/origin/prerelease/alpha
             if git merge-base --is-ancestor "$main_sha" HEAD; then
               echo "prerelease/alpha already has ${main_sha}."
               exit 0

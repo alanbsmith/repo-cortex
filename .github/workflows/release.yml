@@ -62,13 +62,15 @@ jobs:
     permissions:
       contents: read
     outputs:
-      version: ${{ steps.release.outputs.version }}
-      tag: ${{ steps.release.outputs.tag }}
-      dry-run: ${{ steps.release.outputs.dry-run }}
-      alpha: ${{ steps.release.outputs.alpha }}
-      tag-only: ${{ steps.release.outputs.tag-only }}
-      commit: ${{ steps.release.outputs.commit }}
-      tag-exists: ${{ steps.release.outputs.tag-exists }}
+      # A run with a version takes every output from the `target` step, which runs before any code from the target
+      # commit is checked out; the `release` step then writes none. Any other run takes them from `release`.
+      version: ${{ steps.target.outputs.version || steps.release.outputs.version }}
+      tag: ${{ steps.target.outputs.tag || steps.release.outputs.tag }}
+      dry-run: ${{ steps.target.outputs.dry-run || steps.release.outputs.dry-run }}
+      alpha: ${{ steps.target.outputs.alpha || steps.release.outputs.alpha }}
+      tag-only: ${{ steps.target.outputs.tag-only || steps.release.outputs.tag-only }}
+      commit: ${{ steps.target.outputs.commit || steps.release.outputs.commit }}
+      tag-exists: ${{ steps.target.outputs.tag-exists || steps.release.outputs.tag-exists }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -87,6 +89,7 @@ jobs:
         env:
           INPUT_VERSION: ${{ inputs.version }}
           INPUT_REF: ${{ inputs.ref }}
+          INPUT_DRY_RUN: ${{ inputs.dry-run }}
           REF_TYPE: ${{ github.ref_type }}
           REF_NAME: ${{ github.ref_name }}
         run: |
@@ -128,7 +131,13 @@ jobs:
 
           # The target is checked with this same script, so none of its own code decides whether it can release.
           cp scripts/release.ts "$RUNNER_TEMP/release.ts"
+          # Every output of a run with a version is written here, before any code from the target is checked out.
           {
+            echo "version=$INPUT_VERSION"
+            echo "tag=v$INPUT_VERSION"
+            echo "dry-run=$INPUT_DRY_RUN"
+            echo "alpha=false"
+            echo "tag-only=true"
             echo "commit=$commit"
             echo "tag-exists=$tag_exists"
           } >> "$GITHUB_OUTPUT"
@@ -143,7 +152,6 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           INPUT_DRY_RUN: ${{ inputs.dry-run }}
           INPUT_VERSION: ${{ inputs.version }}
-          TARGET_TAG_EXISTS: ${{ steps.target.outputs.tag-exists }}
           REF_TYPE: ${{ github.ref_type }}
           REF_NAME: ${{ github.ref_name }}
         run: |
@@ -168,7 +176,13 @@ jobs:
             release_ts="$RUNNER_TEMP/release.ts"
           fi
 
-          if [ "$dry_run" != "true" ] && [ "$REF_TYPE" != "tag" ] && [ "$alpha" != "true" ] && [ "$tag_only" != "true" ]; then
+          # A run with a version has its outputs already. It only checks that the target is ready to release.
+          if [ "$tag_only" = "true" ]; then
+            node "$release_ts" check "v$INPUT_VERSION"
+            exit 0
+          fi
+
+          if [ "$dry_run" != "true" ] && [ "$REF_TYPE" != "tag" ] && [ "$alpha" != "true" ]; then
             echo "::error::A real release runs from a version tag or the prerelease/alpha branch. Run it from one of them, or leave dry-run on."
             exit 1
           fi
@@ -180,10 +194,6 @@ jobs:
           elif [ "$REF_TYPE" = "tag" ]; then
             version="$(node "$release_ts" version)"
             tag="$REF_NAME"
-          elif [ "$tag_only" = "true" ]; then
-            # `release.ts check` below refuses a version that isn't a stable X.Y.Z or isn't the package version.
-            version="$(node "$release_ts" version)"
-            tag="v$INPUT_VERSION"
           else
             # A dry run from a branch checks the release the package.json version would make.
             version="$(node "$release_ts" version)"
@@ -209,19 +219,14 @@ jobs:
             node "$release_ts" check "$tag"
           fi
 
-          tag_exists=false
-          if [ "$tag_only" = "true" ] && [ "$TARGET_TAG_EXISTS" = "true" ]; then
-            tag_exists=true
-          fi
-
           {
             echo "version=$version"
             echo "tag=$tag"
             echo "dry-run=$dry_run"
             echo "alpha=$alpha"
-            echo "tag-only=$tag_only"
+            echo "tag-only=false"
             echo "commit=$commit"
-            echo "tag-exists=$tag_exists"
+            echo "tag-exists=false"
           } >> "$GITHUB_OUTPUT"
 
   # The same checks as every pull request, on the commit being released.
@@ -284,6 +289,15 @@ jobs:
           fi
 
           tag_sha="$(gh api --method POST "repos/$GH_REPO/git/tags" -f tag="$TAG" -f message="$TAG" -f object="$COMMIT" -f type=commit --jq .sha)"
+          # The approval may have waited a while. Check once more, right before the ref is made, that the commit is
+          # still on main. GitHub reports `ahead` or `identical` when main is at the commit or beyond it.
+          main_sha="$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)"
+          status="$(gh api "repos/$GH_REPO/compare/$COMMIT...$main_sha" --jq .status)"
+          if [ "$status" != "ahead" ] && [ "$status" != "identical" ]; then
+            echo "::error::$COMMIT is no longer on main (main is at $main_sha, $status). Nothing was tagged. Run Release again."
+            exit 1
+          fi
+
           gh api --method POST "repos/$GH_REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$tag_sha" --silent
           echo "Created $TAG on $COMMIT. Its tag-push run publishes the release and needs its own approval."
 
@@ -300,12 +314,22 @@ jobs:
       VERSION: ${{ needs.verify.outputs.version }}
       TAG: ${{ needs.verify.outputs.tag }}
       DRY_RUN: ${{ needs.verify.outputs.dry-run }}
+      COMMIT: ${{ needs.verify.outputs.commit }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           # The release notes name the previous tag, so they need the history.
           fetch-depth: 0
+      # A tag or branch can move while a run waits. Everything after this builds and publishes the commit Verify
+      # checked, so stop if the checkout is a different one.
+      - name: Check that this is the verified commit
+        run: |
+          head="$(git rev-parse HEAD)"
+          if [ "$head" != "$COMMIT" ]; then
+            echo "::error::The checkout is $head, but Verify checked $COMMIT. The ref moved during the run. Run Release again."
+            exit 1
+          fi
       # No cache: this job builds what gets published, so a cache can't feed it.
       - uses: $/.github/actions/setup
         with:
@@ -374,6 +398,29 @@ jobs:
         with:
           name: tarballs
           path: tarballs
+      # A tag release is built from the commit Verify checked, and the tag must still point at it. A tag that moved
+      # while this run waited for approval would otherwise publish a build of a commit the tag no longer names.
+      - name: Check that the tag hasn't moved
+        env:
+          TAG: ${{ needs.verify.outputs.tag }}
+          COMMIT: ${{ needs.verify.outputs.commit }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -eu
+          # An alpha has no tag.
+          if [ -z "$TAG" ]; then
+            exit 0
+          fi
+          refs="$(git ls-remote --tags "https://github.com/${GH_REPO}.git" "refs/tags/$TAG" "refs/tags/$TAG^{}")"
+          # An annotated tag lists the commit it points at on the ^{} line.
+          live="$(awk -v ref="refs/tags/$TAG^{}" '$2 == ref { print $1 }' <<<"$refs")"
+          if [ -z "$live" ]; then
+            live="$(awk -v ref="refs/tags/$TAG" '$2 == ref { print $1 }' <<<"$refs")"
+          fi
+          if [ "$live" != "$COMMIT" ]; then
+            echo "::error::$TAG now points at ${live:-nothing}, but this run built $COMMIT. The tag moved during the run. Nothing was published."
+            exit 1
+          fi
       # A rerun after a partial failure must not publish the version twice.
       - name: Publish
         run: |
@@ -437,6 +484,29 @@ jobs:
         with:
           name: tarballs
           path: tarballs
+      # A tag release is built from the commit Verify checked, and the tag must still point at it. A tag that moved
+      # while this run waited for approval would otherwise publish a build of a commit the tag no longer names.
+      - name: Check that the tag still has the built commit
+        env:
+          TAG: ${{ needs.verify.outputs.tag }}
+          COMMIT: ${{ needs.verify.outputs.commit }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -eu
+          # An alpha has no tag.
+          if [ -z "$TAG" ]; then
+            exit 0
+          fi
+          refs="$(git ls-remote --tags "https://github.com/${GH_REPO}.git" "refs/tags/$TAG" "refs/tags/$TAG^{}")"
+          # An annotated tag lists the commit it points at on the ^{} line.
+          live="$(awk -v ref="refs/tags/$TAG^{}" '$2 == ref { print $1 }' <<<"$refs")"
+          if [ -z "$live" ]; then
+            live="$(awk -v ref="refs/tags/$TAG" '$2 == ref { print $1 }' <<<"$refs")"
+          fi
+          if [ "$live" != "$COMMIT" ]; then
+            echo "::error::$TAG now points at ${live:-nothing}, but this run built $COMMIT. The tag moved during the run. Nothing was published."
+            exit 1
+          fi
       - name: Create the release
         run: |
           # gh creates a draft, uploads the assets, then publishes it, so an interrupted run leaves a draft.
