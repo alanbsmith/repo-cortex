@@ -7,6 +7,7 @@ import {
   releaseNotes,
   releaseVersion,
   run,
+  tagState,
 } from "../scripts/release.ts";
 import { commit, git, tempDir, write } from "./helpers.ts";
 
@@ -416,5 +417,65 @@ describe("the script", () => {
     expect(r.code).toBe(1);
     expect(r.err).toContain("Unknown command");
     expect(r.err).toContain("Usage: node scripts/release.ts");
+  });
+});
+
+const gitRepo = () => {
+  const root = tempDir();
+  git(root, ["init", "-q", "-b", "main"]);
+  advance(root);
+  return root;
+};
+const head = (root: string) =>
+  execFileSync("git", ["-C", root, "rev-parse", "HEAD"], {
+    encoding: "utf8",
+  }).trim();
+
+describe("tagState", () => {
+  it("says a tag that doesn't exist is missing", () => {
+    const root = gitRepo();
+    expect(tagState(root, "v1.2.3", head(root))).toBe("missing");
+  });
+
+  it("accepts an annotated or lightweight tag already on the commit", () => {
+    const root = gitRepo();
+    git(root, ["tag", "-a", "v1.2.3", "-m", "v1.2.3"]);
+    git(root, ["tag", "v1.2.4"]);
+    expect(tagState(root, "v1.2.3", head(root))).toBe("at-commit");
+    expect(tagState(root, "v1.2.4", head(root))).toBe("at-commit");
+  });
+
+  it("fails on a tag at another commit", () => {
+    const root = gitRepo();
+    git(root, ["tag", "-a", "v1.2.3", "-m", "v1.2.3"]);
+    const old = head(root);
+    advance(root);
+    expect(() => tagState(root, "v1.2.3", head(root))).toThrow(/never moved/);
+    expect(tagState(root, "v1.2.3", old)).toBe("at-commit");
+  });
+
+  it("fails on a tag that exists but isn't on a commit", () => {
+    const root = gitRepo();
+    git(root, ["tag", "v1.2.3", `${head(root)}^{tree}`]);
+    expect(() => tagState(root, "v1.2.3", head(root))).toThrow(
+      /doesn't point at a commit/,
+    );
+  });
+
+  it("fails on a tag that isn't a stable version or a commit that doesn't exist", () => {
+    const root = gitRepo();
+    expect(() => tagState(root, "v1.2.3-alpha.1", head(root))).toThrow(
+      /not a stable/,
+    );
+    expect(() => tagState(root, "1.2.3", head(root))).toThrow(/not a stable/);
+    expect(() => tagState(root, "v1.2.3", "deadbeef")).toThrow(
+      /isn't a commit/,
+    );
+  });
+
+  it("runs as a command", () => {
+    const root = gitRepo();
+    expect(run(root, ["tag-check", "v1.2.3", head(root)])).toBe("missing");
+    expect(() => run(root, ["tag-check", "v1.2.3"])).toThrow(/needs a commit/);
   });
 });
