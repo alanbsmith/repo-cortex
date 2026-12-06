@@ -1,6 +1,6 @@
 ---
 summary: A workflow creates the release tag with the owner's token, after the owner approves the release-tag environment.
-status: proposed
+status: accepted
 decided-by: owner
 date: 2026-12-06
 updated: 2026-12-06
