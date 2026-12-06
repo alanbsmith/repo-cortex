@@ -104,7 +104,7 @@ Errors: missing `README.md`, `now.md`, `open-questions.md` or `decisions/`; miss
 
 Warnings: a decision's text changed since `main`; a decision on `main` that was deleted or renamed; a `proposed` decision already on `main`; a new decision with no `decided-by:`; a decision without a numbered title, **Decision:** or **Why:**; an `updated:` date in the future; `now.md` more than 21 days older than the last commit; an open question with no "Reopen when"; a milestone file missing Why / Why now / Done when / Log, unless it sets `layout: free`; a leftover `TODO(cortex)`.
 
-Some warnings are marked `(info)`, and `--strict` never fails on them, because the rules forbid the fix or the change may be fine: a stale link or path in a decision (its text never changes), a small edit to a merged decision (a typo fix is allowed), shape warnings on a merged decision, and a missing `origin/main` to compare with (in CI, check out with `fetch-depth: 0`).
+Some warnings are marked `(info)`, and `--strict` never fails on them, because the rules forbid the fix or the change may be fine: a stale link or path in a decision (its text never changes; a decision whose replacement was accepted isn't checked for them at all), a small edit to a merged decision (a typo fix is allowed), shape warnings on a merged decision, and a missing `origin/main` to compare with (in CI, check out with `fetch-depth: 0`).
 
 Exit codes: 0 ok, 1 the check failed, 2 a usage error, 70 a bug in repo-cortex.
 
