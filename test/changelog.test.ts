@@ -267,7 +267,7 @@ describe("mergedPrs", () => {
           ],
         })[sha] ?? [],
     });
-    expect(out.map((p) => p.number).toSorted()).toEqual([1, 12, 13]);
+    expect(out.map((p) => p.number).toSorted()).toEqual([1, 10, 12, 13]);
   });
 
   it("keeps a fork's PR even when its head branch is named like an upstream base", () => {

@@ -252,14 +252,12 @@ Never rewrite the branch (no force push, no history rewrite). A rewrite changes 
 
 To try the workflow without publishing, run it by hand on the branch with `dry-run` on. A real run by hand is allowed from a `v*` tag or the `prerelease/alpha` branch only. A push to any other branch doesn't start the workflow.
 
-To make a stable release from the branch, merge it into `main` with a merge commit, not a squash, so `main` keeps the branch's history. Open the pull request from a throwaway branch at the same commit, `merge/prerelease-alpha-into-main-<sha>`, never from `prerelease/alpha` itself. GitHub deletes a pull request's head branch when it merges, and the owner's bypass of the ruleset lets that deletion through. The commit in the name gives each release attempt its own branch, so a second run can't move the head of a pull request that's already open:
+To make a stable release from the branch, merge it into `main` with a merge commit, not a squash, so `main` keeps the branch's history. Open the pull request from a throwaway branch at the same commit, `merge/prerelease-alpha-into-main`, never from `prerelease/alpha` itself. GitHub deletes a pull request's head branch when it merges, and the owner's bypass of the ruleset lets that deletion through. The commands create the branch on GitHub at the commit `prerelease/alpha` is on now, and fail if it already exists, so a second run can't move the head of a pull request that's already open. If a release pull request was closed without merging, delete its branch before you run them again:
 
 ```bash
-git fetch origin prerelease/alpha &&
-  sha=$(git rev-parse origin/prerelease/alpha) &&
-  branch="merge/prerelease-alpha-into-main-$(git rev-parse --short=7 "$sha")" &&
-  git push origin "${sha}:refs/heads/${branch}" &&
-  gh pr create --base main --head "$branch"
+sha=$(gh api 'repos/{owner}/{repo}/git/ref/heads/prerelease/alpha' --jq .object.sha) &&
+  gh api 'repos/{owner}/{repo}/git/refs' -f ref=refs/heads/merge/prerelease-alpha-into-main -f sha="$sha" &&
+  gh pr create --base main --head merge/prerelease-alpha-into-main
 ```
 
 The changelog script leaves that pull request out and lists the pull requests merged into `prerelease/alpha` instead. Then write the changelog entry, merge that to `main` and cut the release as in [Cutting a release](#cutting-a-release).
