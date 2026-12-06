@@ -252,7 +252,15 @@ Never rewrite the branch (no force push, no history rewrite). A rewrite changes 
 
 To try the workflow without publishing, run it by hand on the branch with `dry-run` on. A real run by hand is allowed from a `v*` tag or the `prerelease/alpha` branch only. A push to any other branch doesn't start the workflow.
 
-To make a stable release from the branch, merge it into `main` with a merge commit, not a squash, so `main` keeps the branch's history. Then write the changelog entry, merge that to `main` and cut the release as in [Cutting a release](#cutting-a-release).
+To make a stable release from the branch, merge it into `main` with a merge commit, not a squash, so `main` keeps the branch's history. Open the pull request from a throwaway branch at the same commit, `merge/prerelease-alpha-into-main`, never from `prerelease/alpha` itself. GitHub deletes a pull request's head branch when it merges, and the owner's bypass of the ruleset lets that deletion through. The commands create the branch on GitHub at the commit `prerelease/alpha` is on now, and fail if it already exists, so a second run can't move the head of a pull request that's already open. A branch left from an earlier run, because its pull request was closed without merging or `gh pr create` didn't finish, stops the next run at that step. If no open pull request uses it, delete it and run the commands again:
+
+```bash
+sha=$(gh api repos/alanbsmith/repo-cortex/git/ref/heads/prerelease/alpha --jq .object.sha) &&
+  gh api repos/alanbsmith/repo-cortex/git/refs -f ref=refs/heads/merge/prerelease-alpha-into-main -f sha="$sha" &&
+  gh pr create --repo alanbsmith/repo-cortex --base main --head merge/prerelease-alpha-into-main
+```
+
+The changelog script leaves that pull request out and lists the pull requests merged into `prerelease/alpha` instead. Then write the changelog entry, merge that to `main` and cut the release as in [Cutting a release](#cutting-a-release).
 
 The first alpha needs the branch, the forward merge and the rulesets, which the owner sets up by hand ([below](#keeping-prerelease-alpha-up-to-date)). It also needs the `prerelease/alpha` allowed ref in [The `release` environment](#the-release-environment), and `v0.1.0` published. The alpha version can't be computed before then, so a push to the branch fails in Verify until `v0.1.0` exists.
 

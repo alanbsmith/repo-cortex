@@ -214,7 +214,9 @@ const realSources: PrSources = {
  * `/commits/{sha}/pulls` also returns the PR whose branch contains the commit, so the umbrella PR that
  * merges an integration branch into main comes back for every commit it carries, next to the small PR that
  * put the commit on that branch. An umbrella PR is dropped when another PR in the range was merged into its
- * head branch, since its changes are listed through those PRs.
+ * head branch, since its changes are listed through those PRs. A stable release from `prerelease/alpha` is
+ * opened from a throwaway branch at the same commit (CONTRIBUTING.md), so no PR merged into its head: a PR
+ * from this repo's `merge/prerelease-alpha-into-main` is dropped too.
  */
 export function mergedPrs(
   from: string,
@@ -231,8 +233,13 @@ export function mergedPrs(
   const branch = (b: ApiPr["head"]) =>
     b ? `${b.repo?.full_name ?? ""}:${b.ref}` : undefined;
   const bases = new Set([...byNumber.values()].map((pr) => branch(pr.base)));
+  const release = (pr: ApiPr) =>
+    pr.head?.ref === "merge/prerelease-alpha-into-main" &&
+    pr.head.repo?.full_name === pr.base?.repo?.full_name;
   return [...byNumber.values()]
-    .filter((pr) => !(pr.head?.repo && bases.has(branch(pr.head))))
+    .filter(
+      (pr) => !(pr.head?.repo && (bases.has(branch(pr.head)) || release(pr))),
+    )
     .map((pr) => ({
       number: pr.number,
       title: pr.title,
