@@ -214,13 +214,15 @@ In npm, `^0.2.0`, `~0.2.0` and `0.2` all mean `>=0.2.0 <0.3.0`. While the versio
 2. Add the version's entry to `CHANGELOG.md` with `node scripts/changelog.ts --write` (see [The changelog](#the-changelog)), and edit it. The first entry, `0.1.0`, is written by hand.
 3. Run `node scripts/release.ts check vX.Y.Z`. It fails unless the version, the tag and a dated changelog entry agree.
 4. Merge the change to `main` through a pull request.
-5. Run Release with the version and dry-run off, from `main`, in Actions > Release > Run workflow, or with `gh workflow run release.yml --ref main -f version=X.Y.Z -f dry-run=false`. A run with a version must run from `main`, dry run or not. Leave `ref` as `main`, or give a branch, tag or full SHA, such as the merge commit of the release PR if other changes merged after it. Verify resolves `ref` to a commit and checks that it is on `main` before it checks out or runs anything from it, using the workflow's own `release.ts`. It also checks that the commit is on `main` (a ref that isn't fails a dry run too), that `package.json` has that version, that `release.ts check vX.Y.Z` passes and that the tag doesn't exist, or already points at that commit (a rerun).
+5. Run the Release workflow with the version and dry-run off. In GitHub, open Actions > Release > Run workflow, choose the `main` branch, enter the version and clear `dry-run`. A run with a version must run from `main`, dry run or not. Leave `ref` as `main`, or give a branch, tag or full SHA, such as the merge commit of the release PR if other changes merged after it. Verify resolves `ref` to a commit and checks that it is on `main` before it checks out or runs anything from it, using the workflow's own `release.ts`. It also checks that the commit is on `main` (a ref that isn't fails a dry run too), that `package.json` has that version, that `release.ts check vX.Y.Z` passes and that the tag doesn't exist, or already points at that commit (a rerun).
 6. Approve the **Tag the release** job in the `release-tag` environment. It creates the annotated tag `vX.Y.Z` on that commit with `RELEASE_TOKEN`, through the API, and never moves or deletes a tag. A run with a version runs no CI, pack or publish itself.
 7. The tag starts the tag-push run below. Approve its **Publish to npm** job in the `release` environment.
 
+To start the same run from a terminal instead, use `gh workflow run release.yml --ref main -f version=X.Y.Z -f dry-run=false`.
+
 With dry-run on, a run with a version stops after Verify, and nothing is created. To try the whole pipeline first, do a [dry run](#dry-run-step-by-step) on the branch of the release PR.
 
-You can still tag by hand, and the run it starts is the same. Tag the release's commit on `main` (not whatever you have checked out) and push the tag:
+**Fallback: tag by hand.** If the workflow can't tag, for example because `RELEASE_TOKEN` has expired, push the tag yourself. The run it starts is the same, and its publish approval is the only one. Tag the release's commit on `main` (not whatever you have checked out) and push the tag:
 
 ```bash
 git fetch origin
@@ -463,15 +465,15 @@ The Tag job creates the release tag with `RELEASE_TOKEN`. The job runs in its ow
 
 Set it up before the first run with a version. GitHub creates a missing environment with no protection when a workflow first names it.
 
-1. Create the environment, with the owner as reviewer and `main` as its only allowed ref:
+1. Create the environment, with the owner as reviewer and `main` as its only allowed ref. In GitHub, open Settings > Environments > New environment, name it `release-tag`, tick **Required reviewers**, add the owner, leave **Prevent self-review** off and save. Under **Deployment branches and tags**, choose **Selected branches and tags**, then Add deployment branch or tag rule, set the type to **Branch**, enter `main` and save. Or, from a terminal:
 
    ```bash
    echo '{"deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}, "prevent_self_review": false, "reviewers": [{"type": "User", "id": 4818182}]}' | gh api --method PUT repos/alanbsmith/repo-cortex/environments/release-tag --input -
    gh api --method POST repos/alanbsmith/repo-cortex/environments/release-tag/deployment-branch-policies -f name='main' -f type=branch
    ```
 
-2. Create a fine-grained personal access token (Settings > Developer settings > Personal access tokens > Fine-grained tokens) for this repository only, with **Contents** set to read and write and nothing else. The token acts as its owner, whose admin role already bypasses the `v*` tag ruleset, so the ruleset needs no change.
-3. Save it as a secret of the environment, in Settings > Environments > release-tag > Add environment secret, named `RELEASE_TOKEN`, or run `gh secret set RELEASE_TOKEN --env release-tag --repo alanbsmith/repo-cortex`.
+2. In GitHub, create a fine-grained personal access token (Settings > Developer settings > Personal access tokens > Fine-grained tokens) for this repository only, with **Contents** set to read and write and nothing else. The token acts as its owner, whose admin role already bypasses the `v*` tag ruleset, so the ruleset needs no change.
+3. Save it as a secret of the environment, in Settings > Environments > release-tag > Add environment secret, named `RELEASE_TOKEN`. Or, from a terminal, run `gh secret set RELEASE_TOKEN --env release-tag --repo alanbsmith/repo-cortex`.
 
 Check the result, which only reads. The first command should print exactly one line, `branch	main`. The second lists the `required_reviewers` rule with the owner:
 
