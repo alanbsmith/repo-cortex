@@ -203,7 +203,8 @@ describe("decision", () => {
     expect(file).toBe("cortex/decisions/0002-keep-it-in-docs-instead.md");
     expect(superseded).toBe(D1);
     expect(read(root2, D1)).toMatch(/^status: superseded$/m);
-    expect(read(root2, D1)).toMatch(/^superseded-by: 0002$/m);
+    expect(read(root2, D1)).toMatch(/^superseded-by: "0002"$/m);
+    expect(read(root2, file)).toMatch(/^supersedes: "0001"$/m);
     // Its TODO markers are the only thing left.
     expect([
       ...new Set(

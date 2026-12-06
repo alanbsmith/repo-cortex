@@ -91,4 +91,4 @@ Every file starts with `summary:` (one line, so a session can choose a file with
 - `status:` `proposed`, `accepted`, `superseded` or `rejected`. A session that writes a decision leaves it `proposed`; the owner accepts or rejects it.
 - `date:` the day it was decided.
 - `decided-by:` `owner` when the owner chose and gave the reason, or `owner, on a recommendation` when the owner accepted another person's recommendation and reason.
-- Where they apply: `supersedes:`, `superseded-by:` and `links:`.
+- Where they apply: `supersedes:` and `superseded-by:`, quoted (`"0007"`) so the number keeps its zeros, and `links:`.

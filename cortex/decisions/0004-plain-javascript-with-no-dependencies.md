@@ -4,7 +4,7 @@ status: superseded
 decided-by: owner, on a recommendation
 date: 2026-12-02
 updated: 2026-12-02
-superseded-by: 0006
+superseded-by: "0006"
 ---
 
 # 0004: Plain JavaScript with no dependencies

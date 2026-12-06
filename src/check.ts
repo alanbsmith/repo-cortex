@@ -340,7 +340,7 @@ function checkDecision(
       });
     else if (!find(by))
       fail({
-        message: `\`superseded-by: ${by}\` doesn't match a decision in this cortex.`,
+        message: `\`superseded-by: "${by}"\` doesn't match a decision in this cortex.`,
       });
     else if (!supersedes(find(by)!).includes(number))
       fail({
@@ -358,7 +358,7 @@ function checkDecision(
     const old = find(ref);
     if (!old) {
       fail({
-        message: `\`supersedes: ${ref}\` doesn't match a decision in this cortex.`,
+        message: `\`supersedes: "${ref}"\` doesn't match a decision in this cortex.`,
       });
       continue;
     }
