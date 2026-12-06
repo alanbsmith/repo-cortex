@@ -450,7 +450,7 @@ GitHub may refuse required reviewers and ref limits on a private repository, so 
 **With the GitHub CLI:** run these in a signed-in `gh`, from any directory. They work in bash and fish. The user id `4818182` is the owner's; `gh api users/alanbsmith --jq .id` shows it.
 
 ```bash
-echo '{"deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}, "prevent_self_review": false, "reviewers": [{"type": "User", "id": 4818182}]}' | gh api --method PUT repos/alanbsmith/repo-cortex/environments/release --input -
+echo '{"deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}, "reviewers": [{"type": "User", "id": 4818182}]}' | gh api --method PUT repos/alanbsmith/repo-cortex/environments/release --input -
 gh api --method POST repos/alanbsmith/repo-cortex/environments/release/deployment-branch-policies -f name='v*' -f type=tag
 gh api --method POST repos/alanbsmith/repo-cortex/environments/release/deployment-branch-policies -f name='prerelease/alpha' -f type=branch
 ```
@@ -482,7 +482,7 @@ Set it up before the first run with a version. GitHub creates a missing environm
 1. Create the environment, with the owner as reviewer and `main` as its only allowed ref. In GitHub, open Settings > Environments > New environment, name it `release-tag`, tick **Required reviewers**, add the owner and save. Under **Deployment branches and tags**, choose **Selected branches and tags**, then Add deployment branch or tag rule, set the type to **Branch**, enter `main` and save. Or, from a terminal:
 
    ```bash
-   echo '{"deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}, "prevent_self_review": false, "reviewers": [{"type": "User", "id": 4818182}]}' | gh api --method PUT repos/alanbsmith/repo-cortex/environments/release-tag --input -
+   echo '{"deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}, "reviewers": [{"type": "User", "id": 4818182}]}' | gh api --method PUT repos/alanbsmith/repo-cortex/environments/release-tag --input -
    gh api --method POST repos/alanbsmith/repo-cortex/environments/release-tag/deployment-branch-policies -f name='main' -f type=branch
    ```
 
