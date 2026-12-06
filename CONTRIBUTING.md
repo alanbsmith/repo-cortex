@@ -168,7 +168,7 @@ If you rename a CI job, tell the owner. A required check with the old name block
 
 ## Releases
 
-A release is a version tag. Pushing `vX.Y.Z` runs [release.yml](.github/workflows/release.yml), which publishes the package to npm with provenance and creates the GitHub release. No npm token is stored anywhere: npm trusts the workflow itself ([trusted publishing](https://docs.npmjs.com/trusted-publishers)). The sections below say what the versions mean, how to cut a release and try one first, and how npm was set up.
+A release is a version tag. Running Release with a version creates `vX.Y.Z` on `main`, and pushing `vX.Y.Z` runs [release.yml](.github/workflows/release.yml), which publishes the package to npm with provenance and creates the GitHub release. No npm token is stored anywhere: npm trusts the workflow itself ([trusted publishing](https://docs.npmjs.com/trusted-publishers)). The sections below say what the versions mean, how to cut a release and try one first, and how npm was set up.
 
 ### The changelog
 
@@ -214,25 +214,32 @@ In npm, `^0.2.0`, `~0.2.0` and `0.2` all mean `>=0.2.0 <0.3.0`. While the versio
 2. Add the version's entry to `CHANGELOG.md` with `node scripts/changelog.ts --write` (see [The changelog](#the-changelog)), and edit it. The first entry, `0.1.0`, is written by hand.
 3. Run `node scripts/release.ts check vX.Y.Z`. It fails unless the version, the tag and a dated changelog entry agree.
 4. Merge the change to `main` through a pull request.
-5. Tag the release's commit on `main` (not whatever you have checked out) and push the tag:
+5. Run Release with the version and dry-run off, from `main`, in Actions > Release > Run workflow, or with `gh workflow run release.yml --ref main -f version=X.Y.Z -f dry-run=false`. Leave `ref` as `main`, or give the merge commit of the release PR if other changes merged after it. Verify checks that the commit is on `main`, that `package.json` has that version, that `release.ts check vX.Y.Z` passes and that the tag doesn't exist, or already points at that commit (a rerun).
+6. Approve the **Tag the release** job. It creates the annotated tag `vX.Y.Z` on that commit with `RELEASE_TOKEN`, through the API, and never moves or deletes a tag. A run with a version runs no CI, pack or publish itself.
+7. The tag starts the tag-push run below. Approve its **Publish to npm** job.
 
-   ```bash
-   git fetch origin
-   git tag -a vX.Y.Z -m "vX.Y.Z" origin/main
-   git push origin vX.Y.Z
-   ```
+With dry-run on, a run with a version stops after Verify, and nothing is created. To try the whole pipeline first, do a [dry run](#dry-run-step-by-step) on the branch of the release PR.
 
-   If other changes merged after the release PR, tag the merge commit SHA of the release PR instead of `origin/main`.
+You can still tag by hand, and the run it starts is the same. Tag the release's commit on `main` (not whatever you have checked out) and push the tag:
+
+```bash
+git fetch origin
+git tag -a vX.Y.Z -m "vX.Y.Z" origin/main
+git push origin vX.Y.Z
+```
+
+If other changes merged after the release PR, tag the merge commit SHA of the release PR instead of `origin/main`.
 
 A tag release is always a stable version, and `release.ts check` rejects a prerelease tag. Alphas are published from a branch instead (see [Alpha releases](#alpha-releases)).
 
-Pushing the tag runs the Release workflow. It works in this order:
+The tag, however it was made, runs the Release workflow. It works in this order:
 
 1. **Verify** refuses the run unless the tag's commit is on `main` and `release.ts check` passes.
 2. **CI** runs the same checks as a pull request on that commit.
 3. **Pack** builds the tarball once and writes the release notes from the changelog. It uploads both as an artifact.
 4. **Publish to npm** waits for the `release` environment, then publishes that tarball with provenance. If the version is already on npm, it skips the step, so a rerun is safe.
 5. **GitHub release** creates the release from the same tarball and notes. It stops if the release exists. It fails on a draft left by an interrupted run: delete the draft and rerun the job.
+6. **Start the forward merge** runs `gh workflow run forward-merge.yml --ref main` with `GITHUB_TOKEN` (`actions: write`, on that job only). A dispatch made with `GITHUB_TOKEN` does start a workflow. It covers a tag pushed by hand too, so the tag reaches `prerelease/alpha` with no step from you.
 
 If a job fails, fix the cause and rerun the failed jobs. Don't move the tag after a publish.
 
@@ -273,7 +280,7 @@ The first alpha needs the branch, the forward merge and the rulesets, which the 
 - otherwise merges `main` with a merge commit made by `github-actions[bot]` and pushes it. If the push is rejected because the branch moved, it merges again and retries, up to three times. Any other merge or push failure fails the run.
 - on a conflict, pushes `main`'s commit to `forward-merge/main-<sha7>` (a normal push, never forced) and opens one pull request into `prerelease/alpha`. If that branch is already there with `main`'s commit, it reuses it, and any other branch of that name fails the run. While such a pull request is open, a later conflict only comments on it. The conflict stalls the forward merge only: other pull requests can still merge into the branch.
 
-After you tag a stable release, run the workflow by hand (Actions > Forward merge > Run workflow, from `main`, or `gh workflow run forward-merge.yml --ref main`). The push to `main` that made the release usually runs before the tag exists, so the tag reaches the branch only on the next run.
+The push to `main` that made a release runs before the tag exists, so the tag would reach the branch only on the next run. The Release workflow starts the forward merge itself after the GitHub release job, so there's nothing to run by hand. If that job fails, run the workflow by hand (Actions > Forward merge > Run workflow, from `main`, or `gh workflow run forward-merge.yml --ref main`).
 
 Use merge commits, never squash or rebase, for everything between `main` and `prerelease/alpha`, in both directions. A squash or rebase gives the same change a new commit, so the next merge conflicts on it again.
 
@@ -411,18 +418,18 @@ Provenance needs a public source repository, so the repo must be public before t
 
 The Publish job names `environment: release`, and this environment is the real guard on publishing. npm's trusted publisher checks the repository, the workflow file and the environment name, but not the branch or tag. Without a limit on the environment, anyone who can push a branch could edit `release.yml` there, run it, and publish with valid provenance. So the environment does two things:
 
-- It allows only version tags (`v*`) and the `prerelease/alpha` branch, so a workflow run from any other branch can't use it. The `v*` tag ruleset (see [Repository settings](#repository-settings)) then limits who can create a release tag.
+- It allows only version tags (`v*`) and the `prerelease/alpha` and `main` branches, so a workflow run from any other branch can't use it. The `v*` tag ruleset (see [Repository settings](#repository-settings)) then limits who can create a release tag.
 - It requires the owner to approve a run before the Publish job starts. This stops anyone who isn't an administrator of the repo. An administrator (today only the owner) can bypass the review and start the job without approval, because the setup below leaves bypass on.
 
 GitHub creates a missing environment with no protection the first time a workflow names it, so set this up before the dry run and the first tag. The setup is:
 
 - Deployment branches and tags: **Selected branches and tags**, which the API calls `deployment_branch_policy` `{"protected_branches": false, "custom_branch_policies": true}`.
-- Two allowed refs: the tag pattern `v*` and the branch `prerelease/alpha`. No other branch is allowed.
+- Three allowed refs: the tag pattern `v*` and the branches `prerelease/alpha` and `main`. `main` is for the Tag job, which runs from `main`. No other branch is allowed.
 - Required reviewer: the owner (`alanbsmith`), with "Allow administrators to bypass" left on and `prevent_self_review` off, so a solo owner can approve their own release. To make approval strict for administrators too, clear **Allow administrators to bypass configured protection rules** in the environment's settings. The REST `PUT` has no field for it.
 
 GitHub may refuse required reviewers and ref limits on a private repository, so make the repo public first. A refusal shows up as an error from the commands below.
 
-**In GitHub:** open Settings > Environments > New environment, and name it `release`. Tick **Required reviewers**, add the owner, leave **Prevent self-review** off, and save. Under **Deployment branches and tags**, choose **Selected branches and tags**, then Add deployment branch or tag rule, set the type to **Tag**, enter `v*` and save. Add the rule again with the type **Branch** and the name `prerelease/alpha`.
+**In GitHub:** open Settings > Environments > New environment, and name it `release`. Tick **Required reviewers**, add the owner, leave **Prevent self-review** off, and save. Under **Deployment branches and tags**, choose **Selected branches and tags**, then Add deployment branch or tag rule, set the type to **Tag**, enter `v*` and save. Add the rule again with the type **Branch** and the name `prerelease/alpha`, and once more with the name `main`.
 
 **With the GitHub CLI:** run these in a signed-in `gh`, from any directory. They work in bash and fish. The user id `4818182` is the owner's; `gh api users/alanbsmith --jq .id` shows it.
 
@@ -430,11 +437,12 @@ GitHub may refuse required reviewers and ref limits on a private repository, so 
 echo '{"deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}, "prevent_self_review": false, "reviewers": [{"type": "User", "id": 4818182}]}' | gh api --method PUT repos/alanbsmith/repo-cortex/environments/release --input -
 gh api --method POST repos/alanbsmith/repo-cortex/environments/release/deployment-branch-policies -f name='v*' -f type=tag
 gh api --method POST repos/alanbsmith/repo-cortex/environments/release/deployment-branch-policies -f name='prerelease/alpha' -f type=branch
+gh api --method POST repos/alanbsmith/repo-cortex/environments/release/deployment-branch-policies -f name='main' -f type=branch
 ```
 
 Each allowed ref is one more `POST` with its `name` and `type` (`tag` or `branch`). Don't add any other. An extra ref opens a path to publishing.
 
-Check the result, which only reads. It should print exactly two lines, `tag	v*` and `branch	prerelease/alpha`:
+Check the result, which only reads. It should print exactly three lines, `tag	v*`, `branch	prerelease/alpha` and `branch	main`:
 
 ```bash
 gh api repos/alanbsmith/repo-cortex/environments/release/deployment-branch-policies --paginate --jq '.branch_policies[] | "\(.type)\t\(.name)"'
@@ -443,4 +451,12 @@ gh api repos/alanbsmith/repo-cortex/environments/release --jq '.protection_rules
 
 The second command lists the `required_reviewers` rule with the owner and `prevent_self_review: false`, and a `branch_policy` rule.
 
-If the first command lists any ref other than these two, delete it in Settings > Environments > release, and run the command again. Do this before configuring npm trust.
+If the first command lists any ref other than these three, delete it in Settings > Environments > release, and run the command again. Do this before configuring npm trust.
+
+#### The `RELEASE_TOKEN` secret
+
+The Tag job creates the release tag with `RELEASE_TOKEN`, a secret of the `release` environment. A tag made with the default `GITHUB_TOKEN` starts no workflow, so the tag-push run wouldn't start. [Decision 0020](cortex/decisions/0020-create-release-tags-from-a-workflow-with-the-owners-token.md) has the reasons.
+
+1. Create a fine-grained personal access token (Settings > Developer settings > Personal access tokens > Fine-grained tokens) for this repository only, with **Contents** set to read and write and nothing else. The token acts as its owner, whose admin role already bypasses the `v*` tag ruleset, so the ruleset needs no change.
+2. Save it as a secret of the environment, not of the repository, in Settings > Environments > release > Add environment secret, named `RELEASE_TOKEN`, or run `gh secret set RELEASE_TOKEN --env release --repo alanbsmith/repo-cortex`. Only the Tag job reads it, and the job needs the owner's approval, so the approval is what guards who can tag.
+3. The token expires on 2027-12-06. Put the date in a calendar. After it expires, the Tag job fails with an authentication error, or with the message that names the secret when it is empty. Make a new token and set the secret again, and update the date here.

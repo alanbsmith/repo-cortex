@@ -8,12 +8,20 @@
 #   - Running it by hand (workflow_dispatch) with `dry-run` on, the default, goes through every step except the
 #     publish and the GitHub release. With `dry-run` off it is a real release, and only from a `v*` tag or the
 #     `prerelease/alpha` branch.
+#   - Running it by hand from `main` with a `version` (and `ref`, `main` by default) tags that commit instead of
+#     publishing. It checks the release, and with `dry-run` off the Tag job creates the annotated tag `vX.Y.Z`
+#     through the API with RELEASE_TOKEN, once the owner approves the `release` environment. The token belongs to
+#     the owner, so the tag starts the `v*` tag-push run, which publishes. A run with a `version` runs no CI, pack
+#     or publish itself, and the Tag job never moves or deletes a tag.
+#   - After a stable release is published, the last job starts the Forward merge workflow, so a tag pushed by hand
+#     or by the Tag job reaches `prerelease/alpha` too.
 #
 # No npm token is stored anywhere. The publish job uses npm's trusted publishing: GitHub issues an identity token
 # for this repository, this workflow file and the `release` environment, and npm accepts it from the trusted
 # publisher set up on npmjs.com. npm doesn't check the branch or tag, so the environment's allowed refs are the
-# guard. Provenance is recorded because the package's publishConfig asks for it. CONTRIBUTING.md's "Releases"
-# section has the steps for a release, a dry run and the one-time npm setup.
+# guard. Provenance is recorded because the package's publishConfig asks for it. RELEASE_TOKEN is a secret of the
+# `release` environment only, and only the Tag job reads it. CONTRIBUTING.md's "Releases" section has the steps for
+# a release, a dry run, the token and the one-time npm setup.
 name: Release
 
 on:
@@ -22,6 +30,14 @@ on:
     branches: [prerelease/alpha]
   workflow_dispatch:
     inputs:
+      version:
+        description: "Tag a release instead of running one: the version to tag, like 1.2.3. It must match package.json at the ref"
+        type: string
+        required: false
+      ref:
+        description: The commit, branch or tag to release when a version is set. It must be on main
+        type: string
+        default: main
       dry-run:
         description: Build and check everything, but don't publish or create a release
         type: boolean
@@ -50,10 +66,15 @@ jobs:
       tag: ${{ steps.release.outputs.tag }}
       dry-run: ${{ steps.release.outputs.dry-run }}
       alpha: ${{ steps.release.outputs.alpha }}
+      tag-only: ${{ steps.release.outputs.tag-only }}
+      commit: ${{ steps.release.outputs.commit }}
+      tag-exists: ${{ steps.release.outputs.tag-exists }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # A run with a version checks the commit named by `ref`; any other run checks the one it started on.
+          ref: ${{ inputs.version && inputs.ref || '' }}
           # The commit-on-main check, the release notes and the alpha version need history and tags.
           fetch-depth: 0
       - uses: $/.github/actions/setup
@@ -64,6 +85,8 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           INPUT_DRY_RUN: ${{ inputs.dry-run }}
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_REF: ${{ inputs.ref }}
           REF_TYPE: ${{ github.ref_type }}
           REF_NAME: ${{ github.ref_name }}
         run: |
@@ -78,7 +101,23 @@ jobs:
             alpha=true
           fi
 
-          if [ "$dry_run" != "true" ] && [ "$REF_TYPE" != "tag" ] && [ "$alpha" != "true" ]; then
+          # A version means this run tags a release and publishes nothing; the tag it makes starts the publish.
+          tag_only=false
+          if [ -n "$INPUT_VERSION" ]; then
+            tag_only=true
+          fi
+
+          if [ "$tag_only" = "true" ] && [ "$alpha" = "true" ]; then
+            echo "::error::A version tags a stable release. Run it from main, not prerelease/alpha."
+            exit 1
+          fi
+
+          if [ "$tag_only" = "true" ] && [ "$dry_run" != "true" ] && { [ "$REF_TYPE" != "branch" ] || [ "$REF_NAME" != "main" ]; }; then
+            echo "::error::A real run with a version must run from main. Run it from main, or leave dry-run on."
+            exit 1
+          fi
+
+          if [ "$dry_run" != "true" ] && [ "$REF_TYPE" != "tag" ] && [ "$alpha" != "true" ] && [ "$tag_only" != "true" ]; then
             echo "::error::A real release runs from a version tag or the prerelease/alpha branch. Run it from one of them, or leave dry-run on."
             exit 1
           fi
@@ -90,19 +129,25 @@ jobs:
           elif [ "$REF_TYPE" = "tag" ]; then
             version="$(node scripts/release.ts version)"
             tag="$REF_NAME"
+          elif [ "$tag_only" = "true" ]; then
+            # `release.ts check` below refuses a version that isn't a stable X.Y.Z or isn't the package version.
+            version="$(node scripts/release.ts version)"
+            tag="v$INPUT_VERSION"
           else
             # A dry run from a branch checks the release the package.json version would make.
             version="$(node scripts/release.ts version)"
             tag="v$version"
           fi
 
-          if [ "$REF_TYPE" = "tag" ]; then
+          commit="$(git rev-parse HEAD)"
+
+          if [ "$REF_TYPE" = "tag" ] || [ "$tag_only" = "true" ]; then
             git fetch --no-tags origin main
             if ! git merge-base --is-ancestor HEAD FETCH_HEAD; then
               if [ "$dry_run" = "true" ]; then
-                echo "::warning::$tag isn't on main. A real release would fail here."
+                echo "::warning::$tag's commit ($commit) isn't on main. A real release would fail here."
               else
-                echo "::error::$tag isn't on main. Merge the release to main, then tag the commit there."
+                echo "::error::$tag's commit ($commit) isn't on main. Merge the release to main, then tag the commit there."
                 exit 1
               fi
             fi
@@ -112,20 +157,88 @@ jobs:
             node scripts/release.ts check "$tag"
           fi
 
+          # The tag must not exist, or must already be on this commit (a rerun). It is never moved.
+          tag_exists=false
+          if [ "$tag_only" = "true" ]; then
+            state="$(node scripts/release.ts tag-check "$tag" "$commit")"
+            echo "$state"
+            if [ "$state" = "at-commit" ]; then
+              tag_exists=true
+            fi
+          fi
+
           {
             echo "version=$version"
             echo "tag=$tag"
             echo "dry-run=$dry_run"
             echo "alpha=$alpha"
+            echo "tag-only=$tag_only"
+            echo "commit=$commit"
+            echo "tag-exists=$tag_exists"
           } >> "$GITHUB_OUTPUT"
 
   # The same checks as every pull request, on the commit being released.
   ci:
     name: CI
     needs: verify
+    # A run that only tags builds nothing. The tag it creates starts the run that does.
+    if: needs.verify.outputs.tag-only != 'true'
     permissions:
       contents: read
     uses: $/.github/workflows/ci.yml
+
+  # Creates the annotated tag for a run with a version, on the commit Verify checked. The tag starts the `v*`
+  # tag-push run, which publishes. This is the only job that reads RELEASE_TOKEN: it has no checkout and runs no
+  # repository code. The token is the owner's, so its push starts that run (a `GITHUB_TOKEN` push wouldn't) and the
+  # owner's admin role bypasses the `v*` tag ruleset. The environment's approval is the guard on who can tag.
+  tag:
+    name: Tag the release
+    needs: verify
+    if: >-
+      needs.verify.outputs.tag-only == 'true' && needs.verify.outputs.dry-run != 'true'
+      && needs.verify.outputs.tag-exists != 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    permissions: {} # RELEASE_TOKEN does the writing; the job's own token has no access
+    env:
+      TAG: ${{ needs.verify.outputs.tag }}
+      COMMIT: ${{ needs.verify.outputs.commit }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Create the tag
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+        run: |
+          set -eu
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::The RELEASE_TOKEN secret is not set. It is a secret of the release environment; CONTRIBUTING.md's 'Releases' section says how to create it."
+            exit 1
+          fi
+
+          # Verify checked the tag on its own checkout. Ask GitHub again, since the tag may have been made since.
+          # A tag is never moved or deleted: one on this commit is a rerun, and one anywhere else fails the run.
+          if existing="$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" 2>"$RUNNER_TEMP/lookup-error")"; then
+            type="$(jq -r .object.type <<<"$existing")"
+            sha="$(jq -r .object.sha <<<"$existing")"
+            if [ "$type" = "tag" ]; then
+              sha="$(gh api "repos/$GH_REPO/git/tags/$sha" --jq .object.sha)"
+            fi
+            if [ "$sha" = "$COMMIT" ]; then
+              echo "$TAG already points at $COMMIT. Nothing to do."
+              exit 0
+            fi
+            echo "::error::$TAG already exists and points at $sha, not $COMMIT. A tag is never moved. Delete it by hand if it is wrong."
+            exit 1
+          elif ! grep -q 'HTTP 404' "$RUNNER_TEMP/lookup-error"; then
+            cat "$RUNNER_TEMP/lookup-error"
+            echo "::error::Couldn't look up $TAG. Rerun the job."
+            exit 1
+          fi
+
+          tag_sha="$(gh api --method POST "repos/$GH_REPO/git/tags" -f tag="$TAG" -f message="$TAG" -f object="$COMMIT" -f type=commit --jq .sha)"
+          gh api --method POST "repos/$GH_REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$tag_sha" --silent
+          echo "Created $TAG on $COMMIT. Its tag-push run publishes the release and needs its own approval."
 
   # Builds the tarball once. Everything after this publishes these exact bytes. No id-token here: this job runs
   # the package's build, and it can't mint an identity token for npm.
@@ -289,3 +402,21 @@ jobs:
             exit 0
           fi
           gh release create "$TAG" tarballs/*.tgz --verify-tag --title "$TAG" --notes-file tarballs/release-notes.md
+
+  # A tag release is on main, but the push that made it ran before the tag existed, so the tag reaches
+  # prerelease/alpha only on the next forward merge. This starts one now. A dispatch made with `GITHUB_TOKEN` does
+  # start a workflow, and the merge's own token does the pushing. It covers a tag pushed by hand too.
+  forward-merge:
+    name: Start the forward merge
+    needs: [verify, github-release]
+    if: needs.verify.outputs.dry-run != 'true' && needs.verify.outputs.alpha != 'true' && needs.verify.outputs.tag-only != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write # dispatches the Forward merge workflow
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Run the forward merge
+        run: gh workflow run forward-merge.yml --ref main
