@@ -261,7 +261,11 @@ Never rewrite the branch (no force push, no history rewrite). A rewrite changes 
 
 To try the workflow without publishing, run it by hand on the branch with `dry-run` on. A real run by hand is allowed from a `v*` tag or the `prerelease/alpha` branch only. A push to any other branch doesn't start the workflow.
 
-To make a stable release from the branch, merge it into `main` with a merge commit, not a squash, so `main` keeps the branch's history. Open the pull request from a throwaway branch at the same commit, `merge/prerelease-alpha-into-main`, never from `prerelease/alpha` itself. GitHub deletes a pull request's head branch when it merges, and the owner's bypass of the ruleset lets that deletion through. The commands create the branch on GitHub at the commit `prerelease/alpha` is on now, and fail if it already exists, so a second run can't move the head of a pull request that's already open. A branch left from an earlier run, because its pull request was closed without merging or `gh pr create` didn't finish, stops the next run at that step. If no open pull request uses it, delete it and run the commands again:
+To make a stable release from the branch, merge it into `main` with a merge commit, not a squash, so `main` keeps the branch's history. The pull request comes from a throwaway branch at the same commit, `merge/prerelease-alpha-into-main`, never from `prerelease/alpha` itself. GitHub deletes a pull request's head branch when it merges, and the owner's bypass of the ruleset lets that deletion through.
+
+In GitHub, open Actions > Release from alpha > Run workflow, and choose `main`. [release-from-alpha.yml](.github/workflows/release-from-alpha.yml) runs in the `forward-merge` environment with its token, so the pull request's checks run. It does nothing if a release pull request is already open or `prerelease/alpha` has no changes `main` lacks. Otherwise it creates the branch at the commit `prerelease/alpha` is on now and opens the pull request into `main`. It fails if the branch already exists without an open pull request, so a second run can't move the head of one that's open. A branch left from an earlier run, because its pull request was closed without merging, stops the next run at that step. If no open pull request uses it, delete it in GitHub and run the workflow again. The workflow is the same in the other kits, so a change to it goes to all three.
+
+**Fallback.** To open the pull request from a terminal, run the commands below. They create the same branch and fail on a leftover one in the same way, so delete it first if no open pull request uses it:
 
 ```bash
 sha=$(gh api repos/alanbsmith/repo-cortex/git/ref/heads/prerelease/alpha --jq .object.sha) &&
@@ -431,7 +435,7 @@ GitHub creates a missing environment with no protection the first time a workflo
 
 GitHub may refuse required reviewers and ref limits on a private repository, so make the repo public first. A refusal shows up as an error from the commands below.
 
-**In GitHub:** open Settings > Environments > New environment, and name it `release`. Tick **Required reviewers**, add the owner, leave **Prevent self-review** off, and save. Under **Deployment branches and tags**, choose **Selected branches and tags**, then Add deployment branch or tag rule, set the type to **Tag**, enter `v*` and save. Add the rule again with the type **Branch** and the name `prerelease/alpha`, and once more with the name `main`.
+**In GitHub:** open Settings > Environments > New environment, and name it `release`. Tick **Required reviewers**, add the owner, leave **Prevent self-review** off, and save. Under **Deployment branches and tags**, choose **Selected branches and tags**, then Add deployment branch or tag rule, set the type to **Tag**, enter `v*` and save. Add the rule again with the type **Branch** and the name `prerelease/alpha`.
 
 **With the GitHub CLI:** run these in a signed-in `gh`, from any directory. They work in bash and fish. The user id `4818182` is the owner's; `gh api users/alanbsmith --jq .id` shows it.
 
