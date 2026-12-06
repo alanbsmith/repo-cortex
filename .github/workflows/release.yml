@@ -12,8 +12,8 @@
 #   - Running it by hand from `main` with a `version` (and `ref`: `main`, meaning the commit the run started on, a
 #     branch, or a full SHA) tags that commit instead of publishing. It reads the commit as data and checks the
 #     release, and with `dry-run` off the Tag job creates the annotated tag `vX.Y.Z`
-#     through the API with RELEASE_TOKEN, once the owner approves the `release-tag` environment. The token belongs to
-#     the owner, so the tag starts the `v*` tag-push run, which publishes. A run with a `version` runs no CI, pack
+#     through the API with RELEASE_TOKEN, once the owner approves the `release-tag` environment. The tag isn't made
+#     with `GITHUB_TOKEN`, so it starts the `v*` tag-push run, which publishes. A run with a `version` runs no CI, pack
 #     or publish itself, and the Tag job never moves or deletes a tag.
 #   - After a stable release is published, the last job starts the Forward merge workflow, so a tag pushed by hand
 #     or by the Tag job reaches `prerelease/alpha` too.
@@ -272,7 +272,7 @@ jobs:
 
   # Creates the annotated tag for a run with a version, on the commit Verify checked. The tag starts the `v*`
   # tag-push run, which publishes. This is the only job that reads RELEASE_TOKEN: it has no checkout and runs no
-  # repository code. The token is the owner's, so its push starts that run (a `GITHUB_TOKEN` push wouldn't). The
+  # repository code. It isn't `GITHUB_TOKEN`, so its push starts that run (a `GITHUB_TOKEN` push wouldn't). The
   # environment's approval is the guard on who can tag.
   tag:
     name: Tag the release
