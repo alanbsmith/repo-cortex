@@ -214,7 +214,7 @@ In npm, `^0.2.0`, `~0.2.0` and `0.2` all mean `>=0.2.0 <0.3.0`. While the versio
 2. Add the version's entry to `CHANGELOG.md` with `node scripts/changelog.ts --write` (see [The changelog](#the-changelog)), and edit it. The first entry, `0.1.0`, is written by hand.
 3. Run `node scripts/release.ts check vX.Y.Z`. It fails unless the version, the tag and a dated changelog entry agree.
 4. Merge the change to `main` through a pull request.
-5. Run the Release workflow with the version and dry-run off. In GitHub, open Actions > Release > Run workflow, choose the `main` branch, enter the version and clear `dry-run`. A run with a version must run from `main`, dry run or not. Leave `ref` as `main`, or give a branch, tag or full SHA, such as the merge commit of the release PR if other changes merged after it. Verify resolves `ref` to a commit and checks that it is on `main` before it checks out or runs anything from it, using the workflow's own `release.ts`. It also checks that the commit is on `main` (a ref that isn't fails a dry run too), that `package.json` has that version, that `release.ts check vX.Y.Z` passes and that the tag doesn't exist, or already points at that commit (a rerun).
+5. Run the Release workflow with the version and dry-run off. In GitHub, open Actions > Release > Run workflow, choose the `main` branch, enter the version and clear `dry-run`. A run with a version must run from `main`, dry run or not. Leave `ref` as `main`, which means the commit the run started on, so a rerun never picks up a newer tip. To release an earlier commit, such as the merge commit of the release PR when other changes merged after it, give its full 40-character SHA or the name of a branch on origin. A tag or a short SHA is refused. Verify resolves `ref` once and then, in the workflow's own checkout and without running anything from the target, checks that the commit is on `main` (a ref that isn't fails a dry run too), that the tag doesn't exist or already points at that commit (a rerun, which skips the Tag job and its approval), and that `release.yml` at that commit is the same as the one running (otherwise the tag would run an older publisher, so tag a newer commit). It then reads `package.json` and `CHANGELOG.md` from the commit as data and checks that `package.json` has that version and that `release.ts check vX.Y.Z` passes.
 6. Approve the **Tag the release** job in the `release-tag` environment. It checks once more that the commit is still on `main`, then creates the annotated tag `vX.Y.Z` on that commit with `RELEASE_TOKEN`, through the API. It never moves or deletes a tag. A run with a version runs no CI, pack or publish itself.
 7. The tag starts the tag-push run below. Approve its **Publish to npm** job in the `release` environment.
 
@@ -222,26 +222,24 @@ To start the same run from a terminal instead, use `gh workflow run release.yml 
 
 With dry-run on, a run with a version stops after Verify, and nothing is created. To try the whole pipeline first, do a [dry run](#dry-run-step-by-step) on the branch of the release PR.
 
-**Fallback: tag by hand.** If the workflow can't tag, for example because `RELEASE_TOKEN` has expired, push the tag yourself. The run it starts is the same, and its publish approval is the only one. Tag the release's commit on `main` (not whatever you have checked out) and push the tag:
+**Fallback: tag by hand.** If the workflow can't tag, for example because `RELEASE_TOKEN` has expired, push the tag yourself. The run it starts is the same, and its publish approval is the only one. Tag an explicit commit, the merge commit of the release PR, and push the full ref:
 
 ```bash
-git fetch origin
-git tag -a vX.Y.Z -m "vX.Y.Z" origin/main
-git push origin vX.Y.Z
+git fetch origin main
+git tag -a vX.Y.Z -m vX.Y.Z <sha>
+git push origin refs/tags/vX.Y.Z
 ```
-
-If other changes merged after the release PR, tag the merge commit SHA of the release PR instead of `origin/main`.
 
 A tag release is always a stable version, and `release.ts check` rejects a prerelease tag. Alphas are published from a branch instead (see [Alpha releases](#alpha-releases)).
 
 The tag, however it was made, runs the Release workflow. It works in this order:
 
-1. **Verify** refuses the run unless the tag's commit is on `main` and `release.ts check` passes.
+1. **Verify** refuses the run unless the tag's commit is on `main`, fetched as `refs/heads/main` so a tag called `main` can't stand in, and `release.ts check` passes.
 2. **CI** runs the same checks as a pull request on that commit.
-3. **Pack** stops if its checkout isn't the commit Verify checked, builds the tarball once and writes the release notes from the changelog. It uploads both as an artifact.
-4. **Publish to npm** waits for the `release` environment, then fails if the tag no longer points at the built commit, and publishes that tarball with provenance. If the version is already on npm, it skips the step, so a rerun is safe.
-5. **GitHub release** checks the tag again, then creates the release from the same tarball and notes. It stops if the release exists. It fails on a draft left by an interrupted run: delete the draft and rerun the job.
-6. **Start the forward merge** runs `gh workflow run forward-merge.yml --ref main` with `GITHUB_TOKEN` (`actions: write`, on that job only). A dispatch made with `GITHUB_TOKEN` does start a workflow. It covers a tag pushed by hand too, so the tag reaches `prerelease/alpha` with no step from you.
+3. **Pack** stops if its checkout isn't the commit Verify checked, builds the tarball once and writes the release notes from the changelog. It uploads both as an artifact named `tarballs-<run id>-<attempt>`, and later jobs read that name from Pack's output. Artifacts are kept for 7 days. After they expire, use **Re-run all jobs**, not just the failed ones.
+4. **Publish to npm** waits for the `release` environment, then publishes that tarball with provenance. Right before the publish it checks that the live tag, peeled to its commit, still points at the commit that was built, and fails if it moved. A 404 from the registry means the version isn't published; any other lookup failure fails the job. If the version is already on npm, it skips the step, so a rerun is safe. An alpha is refused when the `alpha` or `latest` dist-tag is already at a newer version, so a rerun can't move either one backward.
+5. **GitHub release** creates the release from the same tarball and notes, after checking the live tag once more right before `gh release create`. It stops if a release exists and isn't a draft. It fails on a draft left by an interrupted run: delete the draft and rerun the job.
+6. **Start the forward merge** runs, only once a release that isn't a draft exists, `gh workflow run forward-merge.yml --ref main` with `GITHUB_TOKEN` (`actions: write`, on that job only). A dispatch made with `GITHUB_TOKEN` does start a workflow. It covers a tag pushed by hand too, so the tag reaches `prerelease/alpha` with no step from you.
 
 If a job fails, fix the cause and rerun the failed jobs. Don't move the tag after a publish.
 
@@ -419,6 +417,18 @@ The owner did this once, in this order. The steps record the initial release set
 5. After the release is on npm, run `npm deprecate "repo-cortex@0.1.0-bootstrap.0" "Superseded by 0.1.0"`. Then, in Settings > Publishing access, choose "Require two-factor authentication and disallow tokens". Trusted publishing keeps working.
 
 Provenance needs a public source repository, so the repo must be public before the first release.
+
+### The three environments
+
+Three environments hold what the release workflows need, so each secret and each approval is kept apart from the others. Only `main` or the release refs may use them, so a workflow run from any other branch can't read a secret. Set each one up before the workflow that names it first runs, because GitHub creates a missing environment with no protection.
+
+| Environment     | Allowed refs                  | Secret                    | Used by                              | Setup                                                         |
+| --------------- | ----------------------------- | ------------------------- | ------------------------------------ | ------------------------------------------------------------- |
+| `release`       | `v*` tags, `prerelease/alpha` | none (trusted publishing) | Publish to npm                       | [The `release` environment](#the-release-environment)         |
+| `release-tag`   | `main`                        | `RELEASE_TOKEN`           | Tag the release                      | [The `release-tag` environment](#the-release-tag-environment) |
+| `forward-merge` | `main`                        | `FORWARD_MERGE_TOKEN`     | Forward merge and Release from alpha | [Keeping `prerelease/alpha` up to date](#setup)               |
+
+The owner is the required reviewer of `release` and `release-tag`, with `prevent_self_review` off. `forward-merge` has no reviewer, so the forward merge stays automatic.
 
 ### The `release` environment
 

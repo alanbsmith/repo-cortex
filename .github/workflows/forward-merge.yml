@@ -34,7 +34,25 @@ jobs:
     steps:
       # The checkout reads with the default read-only token. FORWARD_MERGE_TOKEN goes only to the steps that push
       # or open pull requests, and each git command passes it explicitly.
+      # Before the branch exists there is nothing to merge into. That is not a failure.
+      - name: Check that prerelease/alpha exists
+        id: branch
+        env:
+          GH_REPO: ${{ github.repository }}
+        run: |
+          status=0
+          git ls-remote --exit-code --heads "https://github.com/${GH_REPO}.git" refs/heads/prerelease/alpha >/dev/null || status=$?
+          if [ "$status" -eq 0 ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          elif [ "$status" -eq 2 ]; then
+            echo "::notice::prerelease/alpha doesn't exist, so there is nothing to merge into."
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Couldn't look up prerelease/alpha. Rerun the job."
+            exit 1
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.branch.outputs.exists == 'true'
         with:
           # The full ref: a tag with the same name as the branch must not stand in for it.
           ref: refs/heads/prerelease/alpha
@@ -43,6 +61,7 @@ jobs:
           persist-credentials: false
       - name: Merge main
         id: merge
+        if: steps.branch.outputs.exists == 'true'
         env:
           FORWARD_MERGE_TOKEN: ${{ secrets.FORWARD_MERGE_TOKEN }}
           GH_REPO: ${{ github.repository }}
@@ -104,6 +123,10 @@ jobs:
           # help with those.
           for attempt in 1 2 3; do
             base="$(git rev-parse HEAD)"
+            # main may have moved since the last look, so merge its tip as it is now, not the commit that started
+            # this run or an earlier attempt.
+            remote_git fetch --tags "$remote" +refs/heads/main:refs/remotes/origin/main
+            main_sha="$(git rev-parse refs/remotes/origin/main)"
             if ! git merge --no-ff -m "chore: Merge main into prerelease/alpha" "$main_sha"; then
               # MERGE_HEAD can also exist when a clean merge failed to commit (a signing error, say), so only
               # unmerged files mean a conflict.
