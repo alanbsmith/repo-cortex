@@ -10,7 +10,7 @@
 #     `prerelease/alpha` branch.
 #   - Running it by hand from `main` with a `version` (and `ref`, `main` by default) tags that commit instead of
 #     publishing. It checks the release, and with `dry-run` off the Tag job creates the annotated tag `vX.Y.Z`
-#     through the API with RELEASE_TOKEN, once the owner approves the `release` environment. The token belongs to
+#     through the API with RELEASE_TOKEN, once the owner approves the `release-tag` environment. The token belongs to
 #     the owner, so the tag starts the `v*` tag-push run, which publishes. A run with a `version` runs no CI, pack
 #     or publish itself, and the Tag job never moves or deletes a tag.
 #   - After a stable release is published, the last job starts the Forward merge workflow, so a tag pushed by hand
@@ -20,7 +20,7 @@
 # for this repository, this workflow file and the `release` environment, and npm accepts it from the trusted
 # publisher set up on npmjs.com. npm doesn't check the branch or tag, so the environment's allowed refs are the
 # guard. Provenance is recorded because the package's publishConfig asks for it. RELEASE_TOKEN is a secret of the
-# `release` environment only, and only the Tag job reads it. CONTRIBUTING.md's "Releases" section has the steps for
+# `release-tag` environment only (the publish jobs run in `release` and can't read it), and only the Tag job reads it. CONTRIBUTING.md's "Releases" section has the steps for
 # a release, a dry run, the token and the one-time npm setup.
 name: Release
 
@@ -246,7 +246,7 @@ jobs:
       && needs.verify.outputs.tag-exists != 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    environment: release
+    environment: release-tag
     permissions: {} # RELEASE_TOKEN does the writing; the job's own token has no access
     env:
       TAG: ${{ needs.verify.outputs.tag }}
@@ -259,7 +259,7 @@ jobs:
         run: |
           set -eu
           if [ -z "$GH_TOKEN" ]; then
-            echo "::error::The RELEASE_TOKEN secret is not set. It is a secret of the release environment; CONTRIBUTING.md's 'Releases' section says how to create it."
+            echo "::error::The RELEASE_TOKEN secret is not set. It is a secret of the release-tag environment; CONTRIBUTING.md's 'Releases' section says how to create it."
             exit 1
           fi
 

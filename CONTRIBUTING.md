@@ -215,8 +215,8 @@ In npm, `^0.2.0`, `~0.2.0` and `0.2` all mean `>=0.2.0 <0.3.0`. While the versio
 3. Run `node scripts/release.ts check vX.Y.Z`. It fails unless the version, the tag and a dated changelog entry agree.
 4. Merge the change to `main` through a pull request.
 5. Run Release with the version and dry-run off, from `main`, in Actions > Release > Run workflow, or with `gh workflow run release.yml --ref main -f version=X.Y.Z -f dry-run=false`. A run with a version must run from `main`, dry run or not. Leave `ref` as `main`, or give a branch, tag or full SHA, such as the merge commit of the release PR if other changes merged after it. Verify resolves `ref` to a commit and checks that it is on `main` before it checks out or runs anything from it, using the workflow's own `release.ts`. It also checks that the commit is on `main` (a ref that isn't fails a dry run too), that `package.json` has that version, that `release.ts check vX.Y.Z` passes and that the tag doesn't exist, or already points at that commit (a rerun).
-6. Approve the **Tag the release** job. It creates the annotated tag `vX.Y.Z` on that commit with `RELEASE_TOKEN`, through the API, and never moves or deletes a tag. A run with a version runs no CI, pack or publish itself.
-7. The tag starts the tag-push run below. Approve its **Publish to npm** job.
+6. Approve the **Tag the release** job in the `release-tag` environment. It creates the annotated tag `vX.Y.Z` on that commit with `RELEASE_TOKEN`, through the API, and never moves or deletes a tag. A run with a version runs no CI, pack or publish itself.
+7. The tag starts the tag-push run below. Approve its **Publish to npm** job in the `release` environment.
 
 With dry-run on, a run with a version stops after Verify, and nothing is created. To try the whole pipeline first, do a [dry run](#dry-run-step-by-step) on the branch of the release PR.
 
@@ -418,13 +418,13 @@ Provenance needs a public source repository, so the repo must be public before t
 
 The Publish job names `environment: release`, and this environment is the real guard on publishing. npm's trusted publisher checks the repository, the workflow file and the environment name, but not the branch or tag. Without a limit on the environment, anyone who can push a branch could edit `release.yml` there, run it, and publish with valid provenance. So the environment does two things:
 
-- It allows only version tags (`v*`) and the `prerelease/alpha` and `main` branches, so a workflow run from any other branch can't use it. The `v*` tag ruleset (see [Repository settings](#repository-settings)) then limits who can create a release tag.
+- It allows only version tags (`v*`) and the `prerelease/alpha` branch, so a workflow run from any other branch can't use it. The `v*` tag ruleset (see [Repository settings](#repository-settings)) then limits who can create a release tag.
 - It requires the owner to approve a run before the Publish job starts. This stops anyone who isn't an administrator of the repo. An administrator (today only the owner) can bypass the review and start the job without approval, because the setup below leaves bypass on.
 
 GitHub creates a missing environment with no protection the first time a workflow names it, so set this up before the dry run and the first tag. The setup is:
 
 - Deployment branches and tags: **Selected branches and tags**, which the API calls `deployment_branch_policy` `{"protected_branches": false, "custom_branch_policies": true}`.
-- Three allowed refs: the tag pattern `v*` and the branches `prerelease/alpha` and `main`. `main` is for the Tag job, which runs from `main`. No other branch is allowed.
+- Two allowed refs: the tag pattern `v*` and the branch `prerelease/alpha`. No other branch is allowed. `main` isn't one of them: the Tag job runs in the [`release-tag` environment](#the-release-tag-environment), so the publish jobs and the tag token stay apart.
 - Required reviewer: the owner (`alanbsmith`), with "Allow administrators to bypass" left on and `prevent_self_review` off, so a solo owner can approve their own release. To make approval strict for administrators too, clear **Allow administrators to bypass configured protection rules** in the environment's settings. The REST `PUT` has no field for it.
 
 GitHub may refuse required reviewers and ref limits on a private repository, so make the repo public first. A refusal shows up as an error from the commands below.
@@ -437,12 +437,11 @@ GitHub may refuse required reviewers and ref limits on a private repository, so 
 echo '{"deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}, "prevent_self_review": false, "reviewers": [{"type": "User", "id": 4818182}]}' | gh api --method PUT repos/alanbsmith/repo-cortex/environments/release --input -
 gh api --method POST repos/alanbsmith/repo-cortex/environments/release/deployment-branch-policies -f name='v*' -f type=tag
 gh api --method POST repos/alanbsmith/repo-cortex/environments/release/deployment-branch-policies -f name='prerelease/alpha' -f type=branch
-gh api --method POST repos/alanbsmith/repo-cortex/environments/release/deployment-branch-policies -f name='main' -f type=branch
 ```
 
 Each allowed ref is one more `POST` with its `name` and `type` (`tag` or `branch`). Don't add any other. An extra ref opens a path to publishing.
 
-Check the result, which only reads. It should print exactly three lines, `tag	v*`, `branch	prerelease/alpha` and `branch	main`:
+Check the result, which only reads. It should print exactly two lines, `tag	v*` and `branch	prerelease/alpha`:
 
 ```bash
 gh api repos/alanbsmith/repo-cortex/environments/release/deployment-branch-policies --paginate --jq '.branch_policies[] | "\(.type)\t\(.name)"'
@@ -451,12 +450,32 @@ gh api repos/alanbsmith/repo-cortex/environments/release --jq '.protection_rules
 
 The second command lists the `required_reviewers` rule with the owner and `prevent_self_review: false`, and a `branch_policy` rule.
 
-If the first command lists any ref other than these three, delete it in Settings > Environments > release, and run the command again. Do this before configuring npm trust.
+If the first command lists any ref other than these two, delete it in Settings > Environments > release, and run the command again. Do this before configuring npm trust.
 
-#### The `RELEASE_TOKEN` secret
+### The `release-tag` environment
 
-The Tag job creates the release tag with `RELEASE_TOKEN`, a secret of the `release` environment. A tag made with the default `GITHUB_TOKEN` starts no workflow, so the tag-push run wouldn't start. [Decision 0020](cortex/decisions/0020-create-release-tags-from-a-workflow-with-the-owners-token.md) has the reasons.
+The Tag job creates the release tag with `RELEASE_TOKEN`. The job runs in its own environment, `release-tag`, apart from `release`, so the jobs that publish can't read the token and the job that holds it can't publish. A tag made with the default `GITHUB_TOKEN` starts no workflow, so the tag-push run wouldn't start. [Decision 0020](cortex/decisions/0020-create-release-tags-from-a-workflow-with-the-owners-token.md) has the reasons.
 
-1. Create a fine-grained personal access token (Settings > Developer settings > Personal access tokens > Fine-grained tokens) for this repository only, with **Contents** set to read and write and nothing else. The token acts as its owner, whose admin role already bypasses the `v*` tag ruleset, so the ruleset needs no change.
-2. Save it as a secret of the environment, not of the repository, in Settings > Environments > release > Add environment secret, named `RELEASE_TOKEN`, or run `gh secret set RELEASE_TOKEN --env release --repo alanbsmith/repo-cortex`. Only the Tag job reads it, and the job needs the owner's approval, so the approval is what guards who can tag.
-3. The token expires on 2027-12-06. Put the date in a calendar. After it expires, the Tag job fails with an authentication error, or with the message that names the secret when it is empty. Make a new token and set the secret again, and update the date here.
+- **Allowed refs:** the `main` branch only. A run from any other branch can't use the environment or read the secret, whatever its workflow file says. A run with a version also has to run from `main`.
+- **Approval:** the owner (`alanbsmith`) must approve the Tag job. As in `release`, an administrator can bypass the review unless that setting is cleared, and `prevent_self_review` is off. The approval is what guards who can tag.
+- **Secret:** `RELEASE_TOKEN`, a secret of this environment, not of the repository.
+- **Expiry:** the token expires on 2027-12-06. Put the date in a calendar. After it expires, the Tag job fails with an authentication error, or with the message that names the secret when it is empty. Make a new token, set the secret again and update the date here.
+
+Set it up before the first run with a version. GitHub creates a missing environment with no protection when a workflow first names it.
+
+1. Create the environment, with the owner as reviewer and `main` as its only allowed ref:
+
+   ```bash
+   echo '{"deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}, "prevent_self_review": false, "reviewers": [{"type": "User", "id": 4818182}]}' | gh api --method PUT repos/alanbsmith/repo-cortex/environments/release-tag --input -
+   gh api --method POST repos/alanbsmith/repo-cortex/environments/release-tag/deployment-branch-policies -f name='main' -f type=branch
+   ```
+
+2. Create a fine-grained personal access token (Settings > Developer settings > Personal access tokens > Fine-grained tokens) for this repository only, with **Contents** set to read and write and nothing else. The token acts as its owner, whose admin role already bypasses the `v*` tag ruleset, so the ruleset needs no change.
+3. Save it as a secret of the environment, in Settings > Environments > release-tag > Add environment secret, named `RELEASE_TOKEN`, or run `gh secret set RELEASE_TOKEN --env release-tag --repo alanbsmith/repo-cortex`.
+
+Check the result, which only reads. The first command should print exactly one line, `branch	main`. The second lists the `required_reviewers` rule with the owner:
+
+```bash
+gh api repos/alanbsmith/repo-cortex/environments/release-tag/deployment-branch-policies --paginate --jq '.branch_policies[] | "\(.type)\t\(.name)"'
+gh api repos/alanbsmith/repo-cortex/environments/release-tag --jq '.protection_rules'
+```
