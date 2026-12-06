@@ -437,7 +437,7 @@ function checkDecision(
       kind: "immutable",
       severity: "warning",
       fixable: false,
-      message: `Redacted on ${redacted}: the text changed since ${ctx.mainRef}. Review the change: it may only remove something that could be used against the repo.`,
+      message: `Redaction declared on ${redacted}: the text changed since ${ctx.mainRef}. Review the change: it may only remove something that could be used against the repo.`,
     });
     return;
   }

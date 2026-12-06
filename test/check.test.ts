@@ -460,7 +460,7 @@ describe("against main", () => {
     let problems = run(root).filter((p) => p.kind === "immutable");
     expect(problems).toHaveLength(1);
     expect(problems[0]?.fixable).toBe(false);
-    expect(problems[0]?.message).toContain("Redacted on 2026-12-02");
+    expect(problems[0]?.message).toContain("Redaction declared on 2026-12-02");
 
     commit(root);
     redact("a completely different reason, edited again later", "2026-12-02");
@@ -495,7 +495,7 @@ describe("against main", () => {
       D1,
       read(root, D1).replace(/^summary: .*$/m, "summary: A neutral summary."),
     );
-    expect(immutable()?.message).toContain("Redacted on 2026-12-03");
+    expect(immutable()?.message).toContain("Redaction declared on 2026-12-03");
 
     redact("anything", "December");
     expect(messages(root).some((m) => m.includes("`redacted: December`"))).toBe(
