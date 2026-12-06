@@ -88,7 +88,7 @@ jobs:
 
           # The tip of main now, which may be newer than the commit that started this run, and its tags. Branches are
           # fetched by their full names, so a tag called `main` or `prerelease/alpha` can't stand in for them.
-          remote_git fetch --tags "$remote" +refs/heads/main:refs/remotes/origin/main
+          remote_git fetch --no-tags "$remote" +refs/heads/main:refs/remotes/origin/main '+refs/tags/*:refs/tags/*'
           main_sha="$(git rev-parse refs/remotes/origin/main)"
 
           if git merge-base --is-ancestor "$main_sha" HEAD; then
@@ -125,7 +125,7 @@ jobs:
             base="$(git rev-parse HEAD)"
             # main may have moved since the last look, so merge its tip as it is now, not the commit that started
             # this run or an earlier attempt.
-            remote_git fetch --tags "$remote" +refs/heads/main:refs/remotes/origin/main
+            remote_git fetch --no-tags "$remote" +refs/heads/main:refs/remotes/origin/main '+refs/tags/*:refs/tags/*'
             main_sha="$(git rev-parse refs/remotes/origin/main)"
             if ! git merge --no-ff -m "chore: Merge main into prerelease/alpha" "$main_sha"; then
               # MERGE_HEAD can also exist when a clean merge failed to commit (a signing error, say), so only

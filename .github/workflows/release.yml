@@ -111,13 +111,25 @@ jobs:
           git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
 
           # `main` is the commit this run started on, so a rerun never picks up a newer tip. Any other value is a
-          # branch (looked up as refs/heads/<ref> on origin only) or a full SHA. A tag or a short SHA isn't accepted.
+          # branch (fetched from origin as refs/heads/<ref> now, never read from the checkout's snapshot) or a full
+          # SHA of a commit. A tag, a tag's object ID or a short SHA isn't accepted.
           if [ "$INPUT_REF" = "main" ]; then
             sha="$GITHUB_SHA"
           elif [[ "$INPUT_REF" =~ ^[0-9a-fA-F]{40}$ ]]; then
-            sha="$(git rev-parse --verify --quiet "${INPUT_REF}^{commit}" || true)"
+            sha="${INPUT_REF,,}"
+            case "$(git cat-file -t "$sha" 2>/dev/null || true)" in
+              commit) ;;
+              tag)
+                echo "::error::ref must be a branch or a commit SHA, not a tag."
+                exit 1
+                ;;
+              *)
+                echo "::error::$sha isn't a commit in this repository."
+                exit 1
+                ;;
+            esac
           else
-            if [[ "$INPUT_REF" == *$'\n'* ]] || ! git check-ref-format "refs/heads/$INPUT_REF"; then
+            if [[ "$INPUT_REF" == *$'\n'* ]] || ! git check-ref-format --branch "$INPUT_REF" >/dev/null 2>&1; then
               echo "::error::\"$INPUT_REF\" isn't a branch name or a full commit SHA."
               exit 1
             fi
@@ -154,12 +166,23 @@ jobs:
             exit 1
           fi
 
-          # A new tag needs a commit whose workflows match main's (see the Tag job). Rerunning for a tag that exists
-          # needs no new ref.
-          if [ "$tag_exists" != "true" ] && ! git diff --quiet refs/remotes/origin/main "$sha" -- .github/workflows; then
+          # A commit to tag needs workflows that match main's (see the Tag job). This runs every time, dry run or not,
+          # and for a tag that already exists, so a dry run shows what the real run would refuse.
+          if ! git diff --quiet refs/remotes/origin/main "$sha" -- .github/workflows; then
             echo "::error::Tag a commit whose workflows match main, usually main's tip."
             exit 1
           fi
+
+          # The outputs are written before anything from the target is read, so what it holds can't change them.
+          {
+            echo "version=$INPUT_VERSION"
+            echo "tag=$tag"
+            echo "dry-run=$INPUT_DRY_RUN"
+            echo "alpha=false"
+            echo "tag-only=true"
+            echo "sha=$sha"
+            echo "tag-exists=$tag_exists"
+          } >> "$GITHUB_OUTPUT"
 
           # The target's package.json and changelog are read as data and checked with this workflow's release.ts.
           data="$RUNNER_TEMP/target"
@@ -170,15 +193,6 @@ jobs:
           fi
           (cd "$data" && node "$GITHUB_WORKSPACE/scripts/release.ts" check "$tag")
 
-          {
-            echo "version=$INPUT_VERSION"
-            echo "tag=$tag"
-            echo "dry-run=$INPUT_DRY_RUN"
-            echo "alpha=false"
-            echo "tag-only=true"
-            echo "sha=$sha"
-            echo "tag-exists=$tag_exists"
-          } >> "$GITHUB_OUTPUT"
       - name: Check the tag and the changelog
         id: release
         if: inputs.version == ''
@@ -509,42 +523,59 @@ jobs:
             *-alpha.*) tag_flag=(--tag alpha) ;;
             *-*) echo "::error::$VERSION is a prerelease that isn't an alpha."; exit 1 ;;
           esac
-          # An alpha is refused if the `alpha` or the `latest` tag is already at a newer version, so a stale run or a
-          # rerun can't move either one backward. A stable release is newer than its alphas, so an alpha of a version
-          # that has been released stable is stale too. The publish job has no checkout, so the comparison is inline.
-          # Exit 0 means the current tag is newer, 1 that it isn't, 2 that a version didn't parse.
+          # `dist_tag` prints the version a dist-tag is at, and nothing if there is no such tag or nothing is published
+          # yet (a 404). Any other failure fails the job: it must not be read as "no tag". `is_newer A B` compares two
+          # versions with node, because the job has no checkout: it exits 0 if A is newer than B, 1 if not, 2 if a
+          # version didn't parse. A stable release is newer than its alphas.
+          dist_tag() {
+            local current
+            if current="$(npm view repo-cortex "dist-tags.$1" 2>"$npm_error")"; then
+              echo "$current"
+            elif ! grep -q 'E404' "$npm_error"; then
+              cat "$npm_error" >&2
+              echo "::error::Couldn't read the $1 tag from npm. Rerun the job." >&2
+              return 1
+            fi
+          }
+          is_newer() {
+            node -e '
+              const parse = (v) => {
+                const m = v.match(/^(\d+)\.(\d+)\.(\d+)(?:-alpha\.(\d+))?$/);
+                return m && [+m[1], +m[2], +m[3], m[4] === undefined ? Infinity : +m[4]];
+              };
+              const [a, b] = process.argv.slice(1).map(parse);
+              if (!a || !b) process.exit(2);
+              for (let i = 0; i < 4; i++) {
+                if (a[i] !== b[i]) process.exit(a[i] > b[i] ? 0 : 1);
+              }
+              process.exit(1);
+            ' "$1" "$2"
+          }
+          # An alpha is refused if the `alpha` or the `latest` tag is already at a newer version. A stable release is
+          # refused if `latest` is at a higher version, even a deprecated one, since publishing would move `latest`
+          # backward. A stale run or a rerun can't move either tag backward.
+          guard_tags=(latest)
           if [ "${#tag_flag[@]}" -gt 0 ]; then
-            for dist_tag in alpha latest; do
-              # A tag that doesn't exist prints nothing and exits 0. A failed lookup exits nonzero, and must not be
-              # read as "no tag".
-              if ! current="$(npm view repo-cortex "dist-tags.$dist_tag")"; then
-                echo "::error::Couldn't read the $dist_tag tag from npm. Rerun the job."
+            guard_tags=(alpha latest)
+          fi
+          for dist in "${guard_tags[@]}"; do
+            current="$(dist_tag "$dist")"
+            if [ -n "$current" ]; then
+              status=0
+              is_newer "$current" "$VERSION" || status=$?
+              if [ "$status" -eq 0 ]; then
+                if [ "${#tag_flag[@]}" -eq 0 ]; then
+                  echo "::error::v$VERSION is older than latest ($current); publishing it would move latest backward."
+                else
+                  echo "::error::The $dist tag is at $current, which is newer than $VERSION. A newer version is already published, so this run is stale."
+                fi
+                exit 1
+              elif [ "$status" -ne 1 ]; then
+                echo "::error::Can't compare the $dist tag ($current) with $VERSION."
                 exit 1
               fi
-              if [ -n "$current" ]; then
-                status=0
-                node -e '
-                  const parse = (v) => {
-                    const m = v.match(/^(\d+)\.(\d+)\.(\d+)(?:-alpha\.(\d+))?$/);
-                    return m && [+m[1], +m[2], +m[3], m[4] === undefined ? Infinity : +m[4]];
-                  };
-                  const [current, candidate] = process.argv.slice(1).map(parse);
-                  if (!current || !candidate) process.exit(2);
-                  for (let i = 0; i < 4; i++) {
-                    if (current[i] !== candidate[i]) process.exit(current[i] > candidate[i] ? 0 : 1);
-                  }
-                  process.exit(1);
-                ' "$current" "$VERSION" || status=$?
-                if [ "$status" -eq 0 ]; then
-                  echo "::error::The $dist_tag tag is at $current, which is newer than $VERSION. A newer version is already published, so this run is stale."
-                  exit 1
-                elif [ "$status" -ne 1 ]; then
-                  echo "::error::Can't compare the $dist_tag tag ($current) with $VERSION."
-                  exit 1
-                fi
-              fi
-            done
-          fi
+            fi
+          done
           # A tag release is built from the commit Verify checked, and the tag must still point at it. A tag that
           # moved while this run waited for approval would otherwise publish a build of a commit the tag no longer
           # names. An alpha has no tag. This is the last step before the publish.
