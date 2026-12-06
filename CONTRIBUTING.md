@@ -304,7 +304,7 @@ Then merge the pull request with **Create a merge commit**. Its checks run like 
 
 The owner does this once, in this order. The workflow can't run before steps 1 and 2. Nothing here is done by a script, in line with [Repository settings](#repository-settings).
 
-1. **Create the `forward-merge` environment.** The job that holds the token runs in this environment, and only `main` may deploy to it. Without that limit, anyone who can push a branch could change the workflow there, run it, and read the token. It has no required reviewer, so merges stay automatic. In GitHub, open Settings > Environments > New environment, name it `forward-merge` and save. Under **Deployment branches and tags**, choose **Selected branches and tags**, then Add deployment branch or tag rule, set the type to **Branch**, enter `main` and save. Or run:
+1. **Create the `forward-merge` environment.** The job that holds the token runs in this environment, and only `main` may deploy to it. Without that limit, anyone who can push a branch could change the workflow there, run it, and read the token. It has no required reviewer, so merges and Release from alpha stay automatic. In GitHub, open Settings > Environments > New environment, name it `forward-merge` and save. Under **Deployment branches and tags**, choose **Selected branches and tags**, then Add deployment branch or tag rule, set the type to **Branch**, enter `main` and save. Or run:
 
    ```bash
    echo '{"deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}}' | gh api --method PUT repos/alanbsmith/repo-cortex/environments/forward-merge --input -
@@ -428,7 +428,7 @@ Three environments hold what the release workflows need, so each secret and each
 | `release-tag`   | `main`                        | `RELEASE_TOKEN`           | Tag the release                      | [The `release-tag` environment](#the-release-tag-environment) |
 | `forward-merge` | `main`                        | `FORWARD_MERGE_TOKEN`     | Forward merge and Release from alpha | [Keeping `prerelease/alpha` up to date](#setup)               |
 
-The owner is the required reviewer of `release` and `release-tag`, with `prevent_self_review` off. `forward-merge` has no reviewer, so the forward merge stays automatic.
+The owner is the required reviewer of `release` and `release-tag`, with `prevent_self_review` off. `forward-merge` has no required reviewer, on purpose: the forward merge runs on every push to `main`, and Release from alpha uses the same environment, so both stay automatic.
 
 ### The `release` environment
 
