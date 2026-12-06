@@ -6,6 +6,7 @@ Ask in rounds of three to five questions, grouped by topic, and lead with what t
 
 - In a sentence or two, what is this project for, and who uses it?
 - What's explicitly out of scope, the things people ask for that it won't do?
+- Where do decisions live today: a folder in the repo, issues in the tracker, or both? Which should be the one home?
 - Is that written down somewhere today? I found `<place>`. Is it current, and is it the one place it should live?
 - What's the focus right now, and why that before anything else?
 - What comes next, and what has to happen first?
@@ -37,6 +38,7 @@ Then ask for the ones the survey can't see:
 - Does work run in milestones or phases? Is there an integration branch, a tracker issue, a size limit?
 - Which other projects does this one depend on or feed? Which are private, and what's fine to say about them here?
 - Is this repo public, or will it be?
+- Is this repo part of a connectome, or are there repos that should connect? If so, see [connectome.md](connectome.md) for the questions to add.
 - I collected these terms: `<list>`. Are the meanings right? Any I missed?
 
 ## Wrapping up

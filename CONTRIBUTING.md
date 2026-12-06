@@ -4,7 +4,7 @@ This page is for changing repo-cortex itself. To use it, start with the [README]
 
 ## Setup
 
-You need Node.js 26 (`.nvmrc` has the version) and [pnpm](https://pnpm.io/installation). `package.json` pins the pnpm version in `packageManager`. The published code runs on Node 24 or later ([decision 0010](cortex/decisions/0010-node-24-is-the-runtime-floor.md)), so don't use an API that only Node 26 has.
+You need Node.js 26 (`.nvmrc` has the version), [pnpm](https://pnpm.io/installation) and [Vale](https://vale.sh/docs/install) (`brew install vale` on macOS). `package.json` pins the pnpm version in `packageManager`. Vale isn't an npm package, so `pnpm install` doesn't add it, and `pnpm verify` fails without it. The published code runs on Node 24 or later ([decision 0010](cortex/decisions/0010-node-24-is-the-runtime-floor.md)), so don't use an API that only Node 26 has.
 
 ```bash
 git clone https://github.com/alanbsmith/repo-cortex
@@ -15,7 +15,7 @@ pnpm verify
 
 `pnpm install` also installs the git hooks. Before a commit, lint-staged lints and formats the staged files. Then commitlint checks the commit message. `git commit --no-verify` skips both, but CI still checks the PR.
 
-`pnpm verify` runs the typecheck, lint, format check, knip, tests and the cortex check. Run it before you commit. It doesn't run Vale, so also run `pnpm lint:docs` when you change the docs, the skill or the cortex (see [Writing style](#writing-style)).
+`pnpm verify` runs the typecheck, lint, format check, knip, tests, the cortex check and Vale ([decision 0019](cortex/decisions/0019-the-repos-tooling-with-vale-in-verify.md)). Run it before you commit.
 
 Other commands you'll use:
 
@@ -96,6 +96,8 @@ A spike never ships code. It ends in a written answer, a doc, follow-up issues o
 
 An epic's title is `Epic:` followed by the GitHub milestone's title, and it carries the `epic` label. There's one per milestone. It lists the milestone's issues in the order they merge and never ships code itself. [cortex/milestones/](cortex/milestones/README.md) says how a milestone runs and why each one exists.
 
+Milestone work merges into `prerelease/alpha`, not the default branch. GitHub acts on closing keywords (`Closes #12`) only in a pull request into the default branch, so after a milestone's pull request merges, close its issues, its epic and its GitHub milestone by hand.
+
 ## Commits and pull requests
 
 Every commit message and PR title is a [Conventional Commit](https://www.conventionalcommits.org): `type(scope): Subject`. The subject starts with a capital letter and has no final period. The scope is optional.
@@ -120,7 +122,7 @@ The types are `build`, `chore`, `ci`, `docs`, `feat`, `fix`, `perf`, `refactor`,
 
 The [PR template](.github/pull_request_template.md) asks for:
 
-- **Summary:** what changed and why, with `Fixes #123` for the issue it closes.
+- **Summary:** what changed and why, with `Fixes #123` for the issue it closes. Into `prerelease/alpha`, that line links the issue but doesn't close it ([above](#issues)).
 - **Release Category:** the changelog heading, one of `CLI`, `Check`, `Templates`, `Skill`, `Documentation` or `Infrastructure` (case doesn't matter).
 - **Release Notes:** what users should know, for the changelog. `feat`, `fix` and `perf` PRs and breaking changes need real notes; other PRs may write `None`. A Check PR that can fail a cortex that passed says what newly fails. The job can't tell which PRs those are, so a reviewer checks this.
 - **Breaking Changes:** only for a breaking change, which also needs the `!` in the title. Say what breaks and how to upgrade. The PR description check fails if only one of the two is there. Dependabot and other bot PRs skip the check. The check runs the copy of `.github/workflows/pr.yml` and `scripts/pr.ts`, from the pull request branch, so it can't vouch for a PR that changes them: those PRs need the owner's review of that change before they merge.
@@ -144,7 +146,7 @@ Run `pnpm check:cortex` after you edit the cortex.
 
 Write messages and docs in plain American English, with short sentences.
 
-[Vale](https://vale.sh) checks the Markdown in the docs, the skill and the cortex. Install it (`brew install vale`, or as [its docs](https://vale.sh/docs/install) say), then run:
+[Vale](https://vale.sh) checks the Markdown in the docs, the skill and the cortex. Install it (`brew install vale`, or as [its docs](https://vale.sh/docs/install) say). `pnpm verify` runs it, or run it on its own:
 
 ```bash
 pnpm lint:docs

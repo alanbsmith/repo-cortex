@@ -80,9 +80,13 @@ export function newDecision({
     old = {
       file: `${folder}/${name}`,
       // The one edit an old decision allows: its front matter says it was replaced. Its text stays.
+      // superseded-by is quoted like supersedes, so a YAML reader keeps the zeros.
       updated:
         status === "accepted"
-          ? setKeys(text, { status: "superseded", "superseded-by": number })
+          ? setKeys(text, {
+              status: "superseded",
+              "superseded-by": `"${number}"`,
+            })
           : text,
     };
   }

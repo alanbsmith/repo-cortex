@@ -14,7 +14,7 @@ Each rule comes with its reason, so you can tell when a repo needs a variation a
 
 ## How it changes
 
-**A decision's text is never edited.** A change of mind is a new decision with `supersedes:`. Once the new one is accepted, the old file's front matter gets `status: superseded` and `superseded-by:`; while the new one is only proposed, the old one still stands, so rejecting the proposal changes nothing. (`repo-cortex decision --supersedes` writes the new one, and marks the old one when you pass `--status accepted`; otherwise `check` says what to change once it's accepted.) Only typo fixes and that front matter change on an old decision. The history of why the project changed course is as useful as the current answer, and it's only trustworthy if nobody rewrites it. The check warns when a merged decision's text has changed, and when one was deleted or renamed. A small edit, like a typo fix, is marked `(info)` so `--strict` lets it through.
+**A decision's text is never edited.** A change of mind is a new decision with `supersedes:`. Once the new one is accepted, the old file's front matter gets `status: superseded` and `superseded-by:`; while the new one is only proposed, the old one still stands, so rejecting the proposal changes nothing. (`repo-cortex decision --supersedes` writes the new one, and marks the old one when you pass `--status accepted`; otherwise `check` says what to change once it's accepted.) Only typo fixes and that front matter change on an old decision. The history of why the project changed course is as useful as the current answer, and it's only trustworthy if nobody rewrites it. Once its replacement is accepted, a superseded decision is history: what still holds is in the decision that replaced it, which `check` reads as current. `check` skips a replaced decision's paths and its links outside the cortex, because they aren't expected to exist any more. In a decision that still stands, a path that moved is a warning `--strict` lets through: if it matters, say what moved in a new decision. The check warns when a merged decision's text has changed, and when one was deleted or renamed. A small edit, like a typo fix, is marked `(info)` so `--strict` lets it through.
 
 **Every other file is rewritten in place.** `now.md`, the open questions, the glossary, the README and milestone files describe the present. Update their `updated:` date; git keeps the history.
 
@@ -32,7 +32,7 @@ Each rule comes with its reason, so you can tell when a repo needs a variation a
 
 **The README lists every file and folder.** If a session can't find a file from the README, it won't open it. The check fails when one isn't linked.
 
-**A public repo's cortex is public.** Write nothing you wouldn't put in a PR description. If the project has private neighbors, `related-projects.md` says, for each, what's fine to say in public: often its name and its role, never its internals.
+**A public repo's cortex is public.** Write nothing you wouldn't put in a PR description. A link may point anywhere, but the words around it, and the URL, follow the rules of the more public side ([connectome.md](connectome.md) has the full rule). If the project has private neighbors, `related-projects.md` says, for each, what's fine to say in public: often its name and its role, never its internals.
 
 ## The front matter
 

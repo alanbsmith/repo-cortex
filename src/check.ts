@@ -7,7 +7,7 @@
  * (a decision's text never changes, so a path that moved in one stays), so they are `fixable: false`.
  */
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join, normalize } from "node:path";
+import { dirname, join, normalize, sep } from "node:path";
 import { type Parsed, parse } from "./frontmatter.ts";
 import {
   STATUSES,
@@ -89,6 +89,34 @@ interface Context {
 const staleIn = (decision: boolean): Pick<Problem, "severity" | "fixable"> =>
   decision ? { severity: "warning", fixable: false } : { severity: "error" };
 
+/**
+ * The decisions that are history: superseded by a decision that was accepted (and may since have been
+ * superseded itself). What still holds is in that decision, which is checked on its own, so a replaced
+ * decision's paths and its links outside the cortex aren't expected to exist any more. While the
+ * replacement is only proposed, the old decision still stands and is checked as before.
+ */
+function replacedDecisions(
+  dir: string,
+  parsed: Map<string, FileInfo>,
+): Set<string> {
+  const status = new Map<string, unknown>(); // number -> status
+  for (const [file, info] of parsed) {
+    const number = isDecisionPath(dir, file)
+      ? decisionNumber(file.split("/").pop()!)
+      : undefined;
+    if (number) status.set(number, info.data?.status);
+  }
+  const replaced = new Set<string>();
+  for (const [file, info] of parsed) {
+    if (!isDecisionPath(dir, file) || info.data?.status !== "superseded")
+      continue;
+    const by = normalizeNumber(info.data["superseded-by"]);
+    const next = by ? status.get(by) : undefined;
+    if (next === "accepted" || next === "superseded") replaced.add(file);
+  }
+  return replaced;
+}
+
 /** Read a file as text with LF line endings, so CRLF checkouts behave the same. */
 const readText = (path: string) =>
   readFileSync(path, "utf8").replace(/\r\n/g, "\n");
@@ -145,12 +173,17 @@ export function check({
 
   for (const file of files) {
     const text = readText(join(root, file));
-    const info: FileInfo = { text, ...parse(text) };
-    parsed.set(file, info);
+    parsed.set(file, { text, ...parse(text) });
+  }
+  const history = replacedDecisions(dir, parsed);
+
+  for (const file of files) {
+    const info = parsed.get(file)!;
+    const { text } = info;
     const decision = isDecisionPath(dir, file);
     checkFrontMatter(ctx, file, info, decision);
-    checkLinks(ctx, file, text, decision);
-    checkPaths(ctx, file, text, decision);
+    checkLinks(ctx, file, text, decision, history.has(file));
+    if (!history.has(file)) checkPaths(ctx, file, text, decision);
     checkTodos(ctx, file, text);
     if (!decision) continue;
     const number = decisionNumber(file.split("/").pop()!);
@@ -307,7 +340,7 @@ function checkDecision(
       });
     else if (!find(by))
       fail({
-        message: `\`superseded-by: ${by}\` doesn't match a decision in this cortex.`,
+        message: `\`superseded-by: "${by}"\` doesn't match a decision in this cortex.`,
       });
     else if (!supersedes(find(by)!).includes(number))
       fail({
@@ -325,7 +358,7 @@ function checkDecision(
     const old = find(ref);
     if (!old) {
       fail({
-        message: `\`supersedes: ${ref}\` doesn't match a decision in this cortex.`,
+        message: `\`supersedes: "${ref}"\` doesn't match a decision in this cortex.`,
       });
       continue;
     }
@@ -479,11 +512,14 @@ function checkLinks(
   file: string,
   text: string,
   decision: boolean,
+  history: boolean,
 ): void {
+  const cortex = join(ctx.root, ctx.dir) + sep;
   for (const { target, line } of links(text)) {
     const [path = "", anchor] = target.split("#");
     const resolved = resolveLink(ctx.root, file, path);
-    if (resolved === null) continue;
+    if (resolved === null || (history && !resolved.startsWith(cortex)))
+      continue;
     if (!existsSync(resolved))
       ctx.add({
         file,

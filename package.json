@@ -54,7 +54,7 @@
     "knip": "knip",
     "lint:docs": "scripts/vale.sh",
     "check:cortex": "node bin/repo-cortex.js check --strict",
-    "verify": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm knip && pnpm test && pnpm check:cortex",
+    "verify": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm knip && pnpm test && pnpm check:cortex && pnpm lint:docs",
     "prepublishOnly": "node scripts/publish-guard.ts"
   },
   "devDependencies": {

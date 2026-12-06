@@ -15,13 +15,15 @@ The table is the part that's different in every repo, and the part that saves a 
 | What's planned, in progress or done      | The project board and the milestones (read them live, below) |
 | How to write an issue, a commit or a PR  | CONTRIBUTING.md, "Issues" and "Commits and pull requests"    |
 
+A row names one home. The home may be a section of a file ("CONTRIBUTING.md, Issues"), and if a question a session asks has no row, add one. The scaffold's rows sometimes name several files at once: narrow each to one. The row for `decisions/` keeps its `list --decisions` command, because a reader can't list a bare folder link.
+
 Bad rows point at two places, or at the cortex for something the cortex doesn't hold ("statuses: now.md").
 
 If the repo has a homonym that could confuse a session (a `docs/decisions/` folder of generated API docs, not the decision log), say so under the table.
 
 ## now.md
 
-Where the project stands and why the focus is the focus. Sections: **Version** (latest release and date), **Focus**, **Next**, **Why this order**, **Blocked or waiting**. Under a screen. Rewritten whenever the focus moves.
+Where the project stands and why the focus is the focus. Sections: **Version** (latest release and date), **Focus**, **Next**, **Why this order**, **Blocked or waiting**. Under a screen. Rewritten whenever the focus moves. When the evidence doesn't show the focus, say "Not recorded" and what you looked at, and ask the owner. Don't guess it from recent commits. In a connectome, `now.md` holds only the order of work across the repos and the waits between them (see [connectome.md](connectome.md)).
 
 Good: "Theming is merged into `main` and waits to be released, and the accessibility audit is next. Teams audit their components against the theme, so the theme had to settle first."
 
@@ -59,4 +61,8 @@ One file per active or next milestone, with **Why**, **Why now**, **Done when** 
 
 ## related-projects.md
 
-A table: project, visibility, what it is to this one, what's fine to say in public. Only needed when there are neighbors, and essential when some are private and this repo is public.
+A table with six columns: project, **role** (`neighbor` for a related project, `member` for a repo in a connectome, `connectome` for the connectome this repo belongs to), visibility, what it is to this one, what's fine to say in public, and **cortex** (a link to the project's cortex README, if it has one). Only needed when there are neighbors, and essential when some are private and this repo is public. In a connectome, the "fine to say in public" cell links to each member's own rule and doesn't copy it ([connectome.md](connectome.md)).
+
+## contracts/
+
+Only in a connectome: one file per contract, with front matter. What one repo promises another, who produces and consumes, which versions work together, what counts as breaking and who has to be told. It links to the code that defines the shape and never restates it. See [connectome.md](connectome.md).

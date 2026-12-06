@@ -22,7 +22,7 @@ The cortex holds the **why** behind {{name}}: why it's built this way, why the w
 | How to change the code, commands, layout | TODO(cortex): CLAUDE.md, AGENTS.md or CONTRIBUTING.md |
 <!-- endif:noAgentDoc -->
 | What shipped in each release             | TODO(cortex): the changelog or releases page |
-| Why something is the way it is           | [decisions/](decisions/) in this folder     |
+| Why something is the way it is           | [decisions/](decisions/) in this folder; list them with `{{cli}} list --decisions{{dirFlag}}` |
 | What's undecided or deferred             | [open-questions.md](open-questions.md)      |
 | Where things stand right now             | [now.md](now.md)                            |
 | The project's own jargon                 | [glossary.md](glossary.md)                  |
@@ -91,4 +91,4 @@ Every file starts with `summary:` (one line, so a session can choose a file with
 - `status:` `proposed`, `accepted`, `superseded` or `rejected`. A session that writes a decision leaves it `proposed`; the owner accepts or rejects it.
 - `date:` the day it was decided.
 - `decided-by:` `owner` when the owner chose and gave the reason, or `owner, on a recommendation` when the owner accepted another person's recommendation and reason.
-- Where they apply: `supersedes:`, `superseded-by:` and `links:`.
+- Where they apply: `supersedes:` and `superseded-by:`, quoted (`"0007"`) so the number keeps its zeros, and `links:`.

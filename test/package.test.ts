@@ -36,6 +36,7 @@ const ALLOWLIST = [
   "dist/template.js",
   "package.json",
   "skills/build-cortex/SKILL.md",
+  "skills/build-cortex/references/connectome.md",
   "skills/build-cortex/references/files.md",
   "skills/build-cortex/references/interview.md",
   "skills/build-cortex/references/rules.md",

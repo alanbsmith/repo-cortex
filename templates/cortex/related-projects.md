@@ -12,6 +12,6 @@ This repo is public. Before you describe another project here, in an issue or in
 Before you describe another project here, in an issue or in a PR, check its row. Ask the owner before you change a row.
 <!-- endif:notPublic -->
 
-| Project            | Visibility       | What it is to {{name}} | What's fine to say in public |
-| ------------------ | ---------------- | ---------------------- | ---------------------------- |
-| TODO(cortex): name | Public / Private | TODO(cortex)           | TODO(cortex)                 |
+| Project            | Role                           | Visibility       | What it is to {{name}} | What's fine to say in public | Cortex                                   |
+| ------------------ | ------------------------------ | ---------------- | ---------------------- | ---------------------------- | ---------------------------------------- |
+| TODO(cortex): name | neighbor, member or connectome | Public / Private | TODO(cortex)           | TODO(cortex)                 | TODO(cortex): link to its cortex README |

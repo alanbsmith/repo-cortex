@@ -39,3 +39,5 @@ zizmor
 CLI
 unscoped
 [Rr]ebase
+[Cc]onnectomes?
+[Bb]acklinks?

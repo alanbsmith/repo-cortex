@@ -1,10 +1,11 @@
 ---
 summary: oxlint and Prettier, knip, Vale, Vitest, husky with lint-staged, commitlint, GitHub Actions with zizmor, issue templates and Dependabot. Astro and Netlify if a docs site comes.
-status: accepted
+status: superseded
 decided-by: owner
 date: 2026-12-02
 updated: 2026-12-02
 links: ["../../package.json", "../../.github/workflows/ci.yml"]
+superseded-by: "0019"
 ---
 
 # 0007: The repo's tooling
