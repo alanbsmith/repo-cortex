@@ -1,6 +1,6 @@
 ---
 summary: Start here. What the cortex holds, where everything else lives, and how to keep it current.
-updated: 2026-12-05
+updated: 2026-12-06
 ---
 
 # The cortex
@@ -52,7 +52,7 @@ npx repo-cortex list   # or pnpm cortex list in a checkout
 
 ## Keeping it current
 
-- **A decision's text is never edited.** Record a change of mind as a new decision with `supersedes:` (`npx repo-cortex decision "<title>" --supersedes <number>`). Only two things on an old decision may change: typo fixes, and its front matter, where it gets `status: superseded` and `superseded-by:`.
+- **A decision's text is never edited.** Record a change of mind as a new decision with `supersedes:` (`npx repo-cortex decision "<title>" --supersedes <number>`). Three things on an old decision may change. Typo fixes. Its front matter, where it gets `status: superseded` and `superseded-by:`. And a security exposure: remove anything that could be used against the repo, and add `redacted: "YYYY-MM-DD"` to the front matter.
 - **Every other file is rewritten in place.** Update its `updated:` date. Git history is its record of changes.
 - **Undecided goes in open-questions.md.** When a question is settled, write the decision and delete the entry.
 - **Never invent a reason.** If nobody knows why something was chosen, the decision says so, or the question goes in open-questions.md.

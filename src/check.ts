@@ -301,6 +301,8 @@ function checkFrontMatter(
   if (!date) fail("No `date:`, the day it was decided.");
   else if (!isDate(date))
     fail(`\`date: ${date}\` isn't a real YYYY-MM-DD date.`);
+  if (data.redacted !== undefined && !isDate(data.redacted))
+    fail(`\`redacted: ${data.redacted}\` isn't a real YYYY-MM-DD date.`);
   // Only a decision that hasn't merged yet can still gain a decided-by; a merged one's front matter is settled.
   if (!data["decided-by"] && !isMerged(ctx, file))
     fail(
@@ -417,7 +419,29 @@ function checkDecision(
     });
   const before = words(mainData.body);
   const after = words(info.body);
-  if (before.join(" ") === after.join(" ")) return;
+  const bodyChanged = before.join(" ") !== after.join(" ");
+  const summaryChanged = data.summary !== mainData.data?.summary;
+  // Removing something that could be used against the repo, such as a credential detail, is the one change of
+  // meaning allowed. It's recorded with a new `redacted:` date, later than any earlier one, and leaves the status
+  // alone. The check can't tell a redaction from a rewrite, so it says so, for whoever reviews the change.
+  const redacted = data.redacted;
+  const earlier = mainData.data?.redacted;
+  if (
+    (bodyChanged || summaryChanged) &&
+    isDate(redacted) &&
+    (!isDate(earlier) || redacted > earlier) &&
+    data.status === mainData.data?.status
+  ) {
+    fail({
+      line: info.bodyLine,
+      kind: "immutable",
+      severity: "warning",
+      fixable: false,
+      message: `Redaction declared on ${redacted}: the text changed since ${ctx.mainRef}. Review the change: it may only remove something that could be used against the repo.`,
+    });
+    return;
+  }
+  if (!bodyChanged) return;
   const typo = looksLikeTypoFix(before, after);
   fail({
     line: info.bodyLine,
@@ -426,7 +450,7 @@ function checkDecision(
     ...(typo ? { fixable: false as const } : {}),
     message: typo
       ? `A small edit to the text since ${ctx.mainRef}. Fine if it fixes a typo; a change of meaning is a new decision with \`supersedes:\`.`
-      : `The text changed since ${ctx.mainRef}. A decision's text is never edited except to fix a typo; record a change of mind as a new decision with \`supersedes:\`.`,
+      : `The text changed since ${ctx.mainRef}. A decision's text is never edited except to fix a typo, or to remove a security exposure with a new \`redacted:\` date; record a change of mind as a new decision with \`supersedes:\`.`,
   });
 }
 
