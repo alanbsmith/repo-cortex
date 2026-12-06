@@ -78,6 +78,11 @@ interface Context {
   mainRef: string;
   /** False when the main ref doesn't resolve, so nothing counts as merged. */
   hasMain: boolean;
+  /**
+   * Where HEAD left the main ref (their merge base), or null when there is none. A decision this branch hasn't
+   * changed since then isn't compared with the main ref: a branch that is only behind it edited nothing.
+   */
+  base: string | null;
   staleDays: number;
   today: string;
   files: string[];
@@ -162,6 +167,7 @@ export function check({
     dir,
     mainRef,
     hasMain: refExists(root, mainRef),
+    base: git(root, ["merge-base", mainRef, "HEAD"])?.trim() || null,
     staleDays,
     today,
     files,
@@ -417,6 +423,10 @@ function checkDecision(
       severity: "warning",
       message: `Still \`status: proposed\` on ${ctx.mainRef}. The owner accepts or rejects each decision before it merges; set the status here.`,
     });
+  // A branch that only lags the main ref (an alpha release waiting its turn, a PR that hasn't caught up) didn't
+  // edit a decision it hasn't changed since the merge base, even if the main ref has since.
+  const atBase = ctx.base === null ? null : showAtRef(ctx.root, ctx.base, file);
+  if (atBase !== null && atBase.replace(/\r\n/g, "\n") === info.text) return;
   const before = words(mainData.body);
   const after = words(info.body);
   const bodyChanged = before.join(" ") !== after.join(" ");
@@ -506,8 +516,15 @@ function checkMergedDecisions(
     return;
   }
   const here = new Set([...decisions.values()].map((f) => f.split("/").pop()));
+  // Only one this branch had at the merge base can have been deleted here; a newer one hasn't reached it yet.
+  const atBase =
+    ctx.base === null ? null : new Set(listAtRef(ctx.root, ctx.base, folder));
   for (const name of listAtRef(ctx.root, ctx.mainRef, folder))
-    if (decisionNumber(name) && !here.has(name))
+    if (
+      decisionNumber(name) &&
+      !here.has(name) &&
+      (!atBase || atBase.has(name))
+    )
       ctx.add({
         file: `${folder}/${name}`,
         kind: "immutable",

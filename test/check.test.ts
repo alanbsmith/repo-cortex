@@ -503,6 +503,44 @@ describe("against main", () => {
     );
   });
 
+  test("a branch that only lags main isn't blamed for decisions main changed or added since", () => {
+    const root = makeRepo();
+    git(root, ["checkout", "-q", "-b", "alpha"]);
+    git(root, ["checkout", "-q", "main"]);
+    write(
+      root,
+      D1,
+      read(root, D1).replace("**Why:** a fresh", "**Why:** a rewritten"),
+    );
+    newDecision({
+      root,
+      dir: "cortex",
+      title: "Try a thing",
+      decidedBy: "owner",
+      date: "2026-12-01",
+      status: "accepted",
+    });
+    commit(root, "main moves on");
+    git(root, ["checkout", "-q", "alpha"]);
+    expect(run(root).filter((p) => p.kind === "immutable")).toEqual([]);
+
+    // An edit the branch makes itself is still compared with main, and so is a decision it deleted.
+    write(
+      root,
+      D1,
+      read(root, D1).replace("**Why:** a fresh", "**Why:** a different"),
+    );
+    expect(kinds(run(root), "warning")).toContain(`immutable:${D1}`);
+    write(root, D1, read(root, D1).replace("a different", "a fresh"));
+    git(root, ["rm", "-q", D1]);
+    expect(
+      run(root).some(
+        (p) =>
+          p.kind === "immutable" && p.message.includes("deleted or renamed"),
+      ),
+    ).toBe(true);
+  });
+
   test("shape warnings on a merged decision are info, and decided-by isn't asked of it", () => {
     const root = makeRepo();
     write(
