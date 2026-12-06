@@ -138,7 +138,7 @@ Record a decision when you make a choice that will outlast your change, such as 
 pnpm cortex decision "Use pnpm over npm" --decided-by "Your Name"
 ```
 
-Replace the title and name with your own, then fill in the new file. A decision from a contributor or an agent session stays `status: proposed`. Only the owner accepts or rejects one. The text of an accepted decision is never edited; a new decision supersedes it. The [cortex README](cortex/README.md#keeping-it-current) has the rest of the rules.
+Replace the title and name with your own, then fill in the new file. A decision from a contributor or an agent session stays `status: proposed`. Only the owner accepts or rejects one. The text of an accepted decision is never edited; a new decision supersedes it. The exceptions are a typo fix and removing a security exposure, which adds a `redacted:` date. The [cortex README](cortex/README.md#keeping-it-current) has the rest of the rules.
 
 Run `pnpm check:cortex` after you edit the cortex.
 

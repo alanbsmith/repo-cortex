@@ -468,7 +468,34 @@ describe("against main", () => {
     expect(problems[0]?.fixable).toBeUndefined();
 
     redact("a completely different reason, edited again later", "2026-12-03");
-    expect(run(root).find((p) => p.kind === "immutable")?.fixable).toBe(false);
+    const immutable = () => run(root).find((p) => p.kind === "immutable");
+    expect(immutable()?.fixable).toBe(false);
+    expect(immutable()?.message).toContain("Review the change");
+
+    // An older date, or a status change in the same edit, isn't a redaction.
+    redact("a completely different reason, edited again later", "2026-12-01");
+    expect(immutable()?.fixable).toBeUndefined();
+    redact("a completely different reason, edited again later", "2026-12-03");
+    write(
+      root,
+      D1,
+      read(root, D1).replace("status: accepted", "status: rejected"),
+    );
+    expect(immutable()?.fixable).toBeUndefined();
+    write(
+      root,
+      D1,
+      read(root, D1).replace("status: rejected", "status: accepted"),
+    );
+
+    // A redaction of the summary alone is reported too.
+    redact("a reason with the sensitive part removed entirely", "2026-12-03");
+    write(
+      root,
+      D1,
+      read(root, D1).replace(/^summary: .*$/m, "summary: A neutral summary."),
+    );
+    expect(immutable()?.message).toContain("Redacted on 2026-12-03");
 
     redact("anything", "December");
     expect(messages(root).some((m) => m.includes("`redacted: December`"))).toBe(

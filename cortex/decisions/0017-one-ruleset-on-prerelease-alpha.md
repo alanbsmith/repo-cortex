@@ -10,7 +10,7 @@ links: ["0016-later-milestones-land-on-prerelease-alpha.md", "../../CONTRIBUTING
 
 # 0017: One ruleset on prerelease/alpha
 
-**Decision:** `prerelease/alpha` has one ruleset. It blocks deletion and force pushes and requires a pull request with the same checks as `main`. The forward merge still pushes to it. This replaces the two rulesets [decision 0016](0016-later-milestones-land-on-prerelease-alpha.md) set up, where a second ruleset held the deletion and force-push rules on their own.
+**Decision:** `prerelease/alpha` has one ruleset. It blocks deletion and force pushes and requires a pull request with the same checks as `main`. This replaces the two rulesets [decision 0016](0016-later-milestones-land-on-prerelease-alpha.md) set up, where a second ruleset held the deletion and force-push rules on their own.
 
 **Why:** the owner wants the same rules and setup across their open source packages, and the others use one ruleset. They haven't hit a rewritten prerelease branch in other projects. If it becomes a problem, it can be fixed later.
 

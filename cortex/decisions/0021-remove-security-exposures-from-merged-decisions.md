@@ -9,7 +9,7 @@ links: ["../../skills/build-cortex/references/rules.md", "../../src/check.ts"]
 
 # 0021: Remove security exposures from merged decisions
 
-**Decision:** a decision's text is still never edited, with one exception. If a decision holds something that could be used against the repo, such as a credential detail or a gap in a protection, the exposure is removed from the decision in place, and `redacted: "YYYY-MM-DD"` is added to its front matter. `check` reports that edit as `(info)`, so `--strict` lets it through. A later edit with the same `redacted:` date still warns.
+**Decision:** a decision's text is still never edited, except to fix a typo or, now, to remove a security exposure. If a decision holds something that could be used against the repo, such as a credential detail or a gap in a protection, the exposure is removed from the decision in place, and `redacted: "YYYY-MM-DD"` is added to its front matter. The date is later than any earlier `redacted:` date, and the status doesn't change in the same edit. `check` reports that edit as `(info)`, so `--strict` lets it through, and its message asks the reviewer to confirm the change only removes the exposure, since the check can't tell. A later edit with the same `redacted:` date still warns.
 
 **Why:** in the owner's words: "If there's ever an exposure or risk, we should absolutely modify it." A new decision that supersedes the old one would leave the exposure in the current text of the old file.
 
