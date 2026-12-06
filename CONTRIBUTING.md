@@ -162,13 +162,13 @@ For rulesets, the owner sets these up in GitHub ([issue #2](https://github.com/a
 
 - `main` takes changes only through a pull request that passes all the [checks above](#checks-that-run-on-every-pr). It can't be force-pushed or deleted. The `PR description` check isn't on the live ruleset yet: the owner adds it once it has run, because GitHub offers a check to require only after it has reported on some commit.
 - Version tags (`v*`) are restricted to the owner.
-- `prerelease/alpha` takes changes through a pull request that passes the same checks as `main`, and can't be force-pushed or deleted. The forward-merge token may bypass its ruleset. See [Keeping `prerelease/alpha` up to date](#keeping-prerelease-alpha-up-to-date).
+- `prerelease/alpha` takes changes through a pull request that passes the same checks as `main`, and can't be force-pushed or deleted. See [Keeping `prerelease/alpha` up to date](#keeping-prerelease-alpha-up-to-date).
 
 If you rename a CI job, tell the owner. A required check with the old name blocks every merge.
 
 ## Releases
 
-A release is a version tag. Pushing `vX.Y.Z` runs [release.yml](.github/workflows/release.yml), which publishes the package to npm with provenance and creates the GitHub release. No npm token is stored anywhere: npm trusts the workflow itself ([trusted publishing](https://docs.npmjs.com/trusted-publishers)). The sections below say what the versions mean, how to cut a release and try one first, and how npm was set up.
+A release is a version tag. Running Release with a version creates `vX.Y.Z` on `main`, and pushing `vX.Y.Z` runs [release.yml](.github/workflows/release.yml), which publishes the package to npm with provenance and creates the GitHub release. No npm token is stored anywhere: npm trusts the workflow itself ([trusted publishing](https://docs.npmjs.com/trusted-publishers)). The sections below say what the versions mean, how to cut a release and try one first, and how npm was set up.
 
 ### The changelog
 
@@ -214,25 +214,32 @@ In npm, `^0.2.0`, `~0.2.0` and `0.2` all mean `>=0.2.0 <0.3.0`. While the versio
 2. Add the version's entry to `CHANGELOG.md` with `node scripts/changelog.ts --write` (see [The changelog](#the-changelog)), and edit it. The first entry, `0.1.0`, is written by hand.
 3. Run `node scripts/release.ts check vX.Y.Z`. It fails unless the version, the tag and a dated changelog entry agree.
 4. Merge the change to `main` through a pull request.
-5. Tag the release's commit on `main` (not whatever you have checked out) and push the tag:
+5. Run the Release workflow with the version and dry-run off. In GitHub, open Actions > Release > Run workflow, choose the `main` branch, enter the version and clear `dry-run`. A run with a version must run from `main`, dry run or not. Leave `ref` as `main`, which means the commit the run started on, so a rerun never picks up a newer tip. To release an earlier commit, such as the merge commit of the release PR when other changes merged after it, give its full 40-character SHA (in any case) of a commit, or the name of a branch on origin, which Verify fetches as it is now. A tag, a tag's object ID or a short SHA is refused. To create a new tag, use a commit whose workflows match `main`, usually the tip of `main`. The tag job checks again after approval. Verify resolves `ref` once and then, in the workflow's own checkout and without running anything from the target, checks that the commit is on `main` (a ref that isn't fails a dry run too), that the tag doesn't exist or already points at that commit (a rerun, which skips the Tag job and its approval). The workflows check below runs every time, dry run or not, and for a tag that exists, and that `release.yml` at that commit is the same as the one running (otherwise the tag would run an older publisher, so tag a newer commit). It then reads `package.json` and `CHANGELOG.md` from the commit as data and checks that `package.json` has that version and that `release.ts check vX.Y.Z` passes.
+6. Approve the **Tag the release** job in the `release-tag` environment. It checks once more that the commit is still on `main`, then creates the annotated tag `vX.Y.Z` on that commit with `RELEASE_TOKEN`, through the API. It never moves or deletes a tag. A run with a version runs no CI, pack or publish itself.
+7. The tag starts the tag-push run below. Approve its **Publish to npm** job in the `release` environment.
 
-   ```bash
-   git fetch origin
-   git tag -a vX.Y.Z -m "vX.Y.Z" origin/main
-   git push origin vX.Y.Z
-   ```
+To start the same run from a terminal instead, use `gh workflow run release.yml --ref main -f version=X.Y.Z -f dry-run=false`.
 
-   If other changes merged after the release PR, tag the merge commit SHA of the release PR instead of `origin/main`.
+With dry-run on, a run with a version stops after Verify, and nothing is created. To try the whole pipeline first, do a [dry run](#dry-run-step-by-step) on the branch of the release PR.
+
+**Fallback: tag by hand.** If the workflow can't tag, for example because `RELEASE_TOKEN` has expired, push the tag yourself. The run it starts is the same, and its publish approval is the only one. Tag an explicit commit, the merge commit of the release PR, and push the full ref:
+
+```bash
+git fetch origin main
+git tag -a vX.Y.Z -m vX.Y.Z <sha>
+git push origin refs/tags/vX.Y.Z
+```
 
 A tag release is always a stable version, and `release.ts check` rejects a prerelease tag. Alphas are published from a branch instead (see [Alpha releases](#alpha-releases)).
 
-Pushing the tag runs the Release workflow. It works in this order:
+The tag, however it was made, runs the Release workflow. It works in this order:
 
-1. **Verify** refuses the run unless the tag's commit is on `main` and `release.ts check` passes.
+1. **Verify** refuses the run unless the tag's commit is on `main`, fetched as `refs/heads/main` so a tag called `main` can't stand in, and `release.ts check` passes.
 2. **CI** runs the same checks as a pull request on that commit.
-3. **Pack** builds the tarball once and writes the release notes from the changelog. It uploads both as an artifact.
-4. **Publish to npm** waits for the `release` environment, then publishes that tarball with provenance. If the version is already on npm, it skips the step, so a rerun is safe.
-5. **GitHub release** creates the release from the same tarball and notes. It stops if the release exists. It fails on a draft left by an interrupted run: delete the draft and rerun the job.
+3. **Pack** stops if its checkout isn't the commit Verify checked, builds the tarball once and writes the release notes from the changelog. It uploads both as an artifact named `tarballs-<run id>-<attempt>`, and later jobs read that name from Pack's output. Artifacts are kept for 7 days. After they expire, use **Re-run all jobs**, not just the failed ones.
+4. **Publish to npm** waits for the `release` environment, then publishes that tarball with provenance. Right before the publish it checks that the live tag, peeled to its commit, still points at the commit that was built, and fails if it moved. A 404 from the registry means the version isn't published; any other lookup failure fails the job. If the version is already on npm, it skips the step, so a rerun is safe. An alpha is refused when the `alpha` or `latest` dist-tag is already at a newer version, and a stable release is refused when `latest` is at a higher version, even a deprecated one, so a rerun can't move either tag backward. The versions and dist-tags come straight from the registry's metadata, because `npm view` prints nothing for a tag it can't read. A 404 means nothing is published yet, so no guard applies, and a version or tag that isn't `X.Y.Z` or `X.Y.Z-alpha.N` fails the job.
+5. **GitHub release** creates the release from the same tarball and notes, after checking the live tag once more right before `gh release create`. It stops if a release exists and isn't a draft. It fails on a draft left by an interrupted run: delete the draft and rerun the job.
+6. **Start the forward merge** runs, only once a release that isn't a draft exists, `gh workflow run forward-merge.yml --ref main` with `GITHUB_TOKEN` (`actions: write`, on that job only). A dispatch made with `GITHUB_TOKEN` does start a workflow. It covers a tag pushed by hand too, so the tag reaches `prerelease/alpha` with no step from you.
 
 If a job fails, fix the cause and rerun the failed jobs. Don't move the tag after a publish.
 
@@ -252,7 +259,11 @@ Never rewrite the branch (no force push, no history rewrite). A rewrite changes 
 
 To try the workflow without publishing, run it by hand on the branch with `dry-run` on. A real run by hand is allowed from a `v*` tag or the `prerelease/alpha` branch only. A push to any other branch doesn't start the workflow.
 
-To make a stable release from the branch, merge it into `main` with a merge commit, not a squash, so `main` keeps the branch's history. Open the pull request from a throwaway branch at the same commit, `merge/prerelease-alpha-into-main`, never from `prerelease/alpha` itself. GitHub deletes a pull request's head branch when it merges, and the owner's bypass of the ruleset lets that deletion through. The commands create the branch on GitHub at the commit `prerelease/alpha` is on now, and fail if it already exists, so a second run can't move the head of a pull request that's already open. A branch left from an earlier run, because its pull request was closed without merging or `gh pr create` didn't finish, stops the next run at that step. If no open pull request uses it, delete it and run the commands again:
+To make a stable release from the branch, merge it into `main` with a merge commit, not a squash, so `main` keeps the branch's history. The pull request comes from a throwaway branch at the same commit, `merge/prerelease-alpha-into-main`, never from `prerelease/alpha` itself. GitHub deletes a pull request's head branch when it merges, and `prerelease/alpha` must never be deleted.
+
+In GitHub, open Actions > Release from alpha > Run workflow, and choose `main`. [release-from-alpha.yml](.github/workflows/release-from-alpha.yml) runs in the `forward-merge` environment with its token, so the pull request's checks run. It does nothing if a release pull request is already open or `prerelease/alpha` has no changes `main` lacks. Otherwise it creates the branch at the commit `prerelease/alpha` is on now and opens the pull request into `main`. It fails if the branch already exists without an open pull request, so a second run can't move the head of one that's open. A branch left from an earlier run, because its pull request was closed without merging, stops the next run at that step. If no open pull request uses it, delete it in GitHub and run the workflow again. The workflow is the same in the other kits, so a change to it goes to all three.
+
+**Fallback.** To open the pull request from a terminal, run the commands below. They create the same branch and fail on a leftover one in the same way, so delete it first if no open pull request uses it:
 
 ```bash
 sha=$(gh api repos/alanbsmith/repo-cortex/git/ref/heads/prerelease/alpha --jq .object.sha) &&
@@ -273,7 +284,7 @@ The first alpha needs the branch, the forward merge and the rulesets, which the 
 - otherwise merges `main` with a merge commit made by `github-actions[bot]` and pushes it. If the push is rejected because the branch moved, it merges again and retries, up to three times. Any other merge or push failure fails the run.
 - on a conflict, pushes `main`'s commit to `forward-merge/main-<sha7>` (a normal push, never forced) and opens one pull request into `prerelease/alpha`. If that branch is already there with `main`'s commit, it reuses it, and any other branch of that name fails the run. While such a pull request is open, a later conflict only comments on it. The conflict stalls the forward merge only: other pull requests can still merge into the branch.
 
-After you tag a stable release, run the workflow by hand (Actions > Forward merge > Run workflow, from `main`, or `gh workflow run forward-merge.yml --ref main`). The push to `main` that made the release usually runs before the tag exists, so the tag reaches the branch only on the next run.
+The push to `main` that made a release runs before the tag exists, so the tag would reach the branch only on the next run. The Release workflow starts the forward merge itself after the GitHub release job, so there's nothing to run by hand. If that job fails, run the workflow by hand (Actions > Forward merge > Run workflow, from `main`, or `gh workflow run forward-merge.yml --ref main`).
 
 Use merge commits, never squash or rebase, for everything between `main` and `prerelease/alpha`, in both directions. A squash or rebase gives the same change a new commit, so the next merge conflicts on it again.
 
@@ -293,7 +304,7 @@ Then merge the pull request with **Create a merge commit**. Its checks run like 
 
 The owner does this once, in this order. The workflow can't run before steps 1 and 2. Nothing here is done by a script, in line with [Repository settings](#repository-settings).
 
-1. **Create the `forward-merge` environment.** The job that holds the token runs in this environment, and only `main` may deploy to it. Without that limit, anyone who can push a branch could change the workflow there, run it, and read the token. It has no required reviewer, so merges stay automatic. In GitHub, open Settings > Environments > New environment, name it `forward-merge` and save. Under **Deployment branches and tags**, choose **Selected branches and tags**, then Add deployment branch or tag rule, set the type to **Branch**, enter `main` and save. Or run:
+1. **Create the `forward-merge` environment.** The job that holds the token runs in this environment, and only `main` may deploy to it. Without that limit, anyone who can push a branch could change the workflow there, run it, and read the token. It has no required reviewer, so merges and Release from alpha stay automatic. In GitHub, open Settings > Environments > New environment, name it `forward-merge` and save. Under **Deployment branches and tags**, choose **Selected branches and tags**, then Add deployment branch or tag rule, set the type to **Branch**, enter `main` and save. Or run:
 
    ```bash
    echo '{"deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}}' | gh api --method PUT repos/alanbsmith/repo-cortex/environments/forward-merge --input -
@@ -308,7 +319,7 @@ The owner does this once, in this order. The workflow can't run before steps 1 a
 
    GitHub creates a missing environment with no limits the first time a workflow names it, so do this before the workflow can run. If the check lists any other ref, delete it in Settings > Environments > forward-merge.
 
-2. **Create the token and the secret.** The workflow's pushes must start other workflows, so the default `GITHUB_TOKEN` can't be used: its pushes start no CI and no alpha. Create a fine-grained personal access token (Settings > Developer settings > Personal access tokens > Fine-grained tokens) for this repository only, with **Contents**, **Pull requests** and **Workflows** each set to read and write. **Workflows** is needed because a push that changes anything under `.github/workflows/` is rejected without it. A GitHub App installation token isn't an option: it expires after an hour, and a stored secret can't renew it. A fine-grained token expires too, at the date you choose (GitHub allows up to a year), so put the date in a calendar. After it expires, runs fail at the checkout with an authentication error. Make a new token and set the secret again. Save it as a secret of the environment, not of the repository, in Settings > Environments > forward-merge > Add environment secret, named `FORWARD_MERGE_TOKEN`, or run `gh secret set FORWARD_MERGE_TOKEN --env forward-merge --repo alanbsmith/repo-cortex`. The run fails with a message that names the secret when it is empty. The token acts as its owner, so the owner's repository admin role is the actor that needs the bypass in step 4.
+2. **Create the token and the secret.** The workflow's pushes must start other workflows, so the default `GITHUB_TOKEN` can't be used: its pushes start no CI and no alpha. Create a fine-grained personal access token (Settings > Developer settings > Personal access tokens > Fine-grained tokens) for this repository only, with **Contents**, **Pull requests** and **Workflows** each set to read and write. **Workflows** is needed because a push that changes anything under `.github/workflows/` is rejected without it. A GitHub App installation token isn't an option: it expires after an hour, and a stored secret can't renew it. A fine-grained token expires. When it does, runs fail at the first authenticated fetch or push, because the checkout uses the read-only token; make a new token and set the secret again. Save it as a secret of the environment, not of the repository, in Settings > Environments > forward-merge > Add environment secret, named `FORWARD_MERGE_TOKEN`, or run `gh secret set FORWARD_MERGE_TOKEN --env forward-merge --repo alanbsmith/repo-cortex`. The run fails with a message that names the secret when it is empty. Step 4 sets up the ruleset for it.
 3. **Allow the branch in the `release` environment**, as [The `release` environment](#the-release-environment) says. The first push to `prerelease/alpha` starts the Release workflow, so the branch must be allowed first.
 4. **Create the [ruleset](#the-ruleset)** below, with the owner.
 5. **Create the branch from `main`:** `git push origin origin/main:refs/heads/prerelease/alpha`, or run `gh api --method POST repos/alanbsmith/repo-cortex/git/refs -f ref=refs/heads/prerelease/alpha -f sha="$(git rev-parse origin/main)"`. Its first push starts the Release workflow, which then waits for the owner's approval in the `release` environment. Don't create the branch before `v0.1.0` is published, or that run fails in Verify.
@@ -317,9 +328,9 @@ Check that merge commits are allowed in Settings > General > Pull Requests. They
 
 #### The ruleset
 
-One ruleset protects the branch. Its bypass covers every rule in it, so the token, and the owner, could still force-push or delete the branch. Don't: an alpha's number is a commit count, so rewriting the branch makes a later alpha reuse a number, and npm refuses to publish a version twice. The Release run then fails until the count passes the last published number.
+One ruleset protects the branch. Never rewrite or delete the branch: an alpha's number is a commit count, so rewriting the branch makes a later alpha reuse a number, and npm refuses to publish a version twice. The Release run then fails until the count passes the last published number.
 
-In Settings > Rules > Rulesets > New ruleset > New branch ruleset: name it `prerelease/alpha`, set Enforcement status to **Active**, and under Target branches choose Add target > Include by pattern and enter `prerelease/alpha`. Add the token's actor to the **Bypass list**, with **Always** allow (the Repository admin role, since the token acts as the owner from [step 2](#setup)). Tick **Restrict deletions**, **Block force pushes** and **Require a pull request before merging** with 0 required approvals and only **Merge** as the allowed merge method (merge commits keep a milestone's history intact), then **Require status checks to pass** with **Require branches to be up to date before merging** off, and add the same checks as `main` will have (from GitHub Actions): Typecheck, Lint, Test, Docs, Node 24 runtime, Workflow security, Commit messages, PR title and PR description. Or run the command below. Repository role 5 is Repository admin, and `integration_id` 15368 is GitHub Actions.
+In Settings > Rules > Rulesets > New ruleset > New branch ruleset: name it `prerelease/alpha`, set Enforcement status to **Active**, and under Target branches choose Add target > Include by pattern and enter `prerelease/alpha`. Add the token's actor to the **Bypass list**, with **Always** allow (the actor for the token from [step 2](#setup)). Tick **Restrict deletions**, **Block force pushes** and **Require a pull request before merging** with 0 required approvals and only **Merge** as the allowed merge method (merge commits keep a milestone's history intact), then **Require status checks to pass** with **Require branches to be up to date before merging** off, and add the same checks as `main` will have (from GitHub Actions): Typecheck, Lint, Test, Docs, Node 24 runtime, Workflow security, Commit messages, PR title and PR description. Or run the command below. Repository role 5 is Repository admin, and `integration_id` 15368 is GitHub Actions.
 
 ```bash
 echo '{
@@ -360,7 +371,7 @@ echo '{
 
 Keep the check names in step with `main`'s ruleset: a renamed job blocks every merge into the branch, too.
 
-Check the result, which only reads. The first command should list the ruleset, and the second its four rules and the one bypass actor:
+Check the result, which only reads. The first command should list the ruleset, and the second its four rules and its one actor:
 
 ```bash
 gh api repos/alanbsmith/repo-cortex/rulesets --jq '.[] | "\(.id)\t\(.name)"'
@@ -407,27 +418,39 @@ The owner did this once, in this order. The steps record the initial release set
 
 Provenance needs a public source repository, so the repo must be public before the first release.
 
+### The three environments
+
+Three environments hold what the release workflows need, so each secret and each approval is kept apart from the others. Only `main` or the release refs may use them, so a workflow run from any other branch can't read a secret. Set each one up before the workflow that names it first runs, because GitHub creates a missing environment with no protection.
+
+| Environment     | Allowed refs                  | Secret                    | Used by                              | Setup                                                         |
+| --------------- | ----------------------------- | ------------------------- | ------------------------------------ | ------------------------------------------------------------- |
+| `release`       | `v*` tags, `prerelease/alpha` | none (trusted publishing) | Publish to npm                       | [The `release` environment](#the-release-environment)         |
+| `release-tag`   | `main`                        | `RELEASE_TOKEN`           | Tag the release                      | [The `release-tag` environment](#the-release-tag-environment) |
+| `forward-merge` | `main`                        | `FORWARD_MERGE_TOKEN`     | Forward merge and Release from alpha | [Keeping `prerelease/alpha` up to date](#setup)               |
+
+The owner is the required reviewer of `release` and `release-tag`. `forward-merge` has no required reviewer, on purpose: the forward merge runs on every push to `main`, and Release from alpha uses the same environment, so both stay automatic.
+
 ### The `release` environment
 
 The Publish job names `environment: release`, and this environment is the real guard on publishing. npm's trusted publisher checks the repository, the workflow file and the environment name, but not the branch or tag. Without a limit on the environment, anyone who can push a branch could edit `release.yml` there, run it, and publish with valid provenance. So the environment does two things:
 
 - It allows only version tags (`v*`) and the `prerelease/alpha` branch, so a workflow run from any other branch can't use it. The `v*` tag ruleset (see [Repository settings](#repository-settings)) then limits who can create a release tag.
-- It requires the owner to approve a run before the Publish job starts. This stops anyone who isn't an administrator of the repo. An administrator (today only the owner) can bypass the review and start the job without approval, because the setup below leaves bypass on.
+- It requires the owner to approve a run before the Publish job starts.
 
 GitHub creates a missing environment with no protection the first time a workflow names it, so set this up before the dry run and the first tag. The setup is:
 
 - Deployment branches and tags: **Selected branches and tags**, which the API calls `deployment_branch_policy` `{"protected_branches": false, "custom_branch_policies": true}`.
-- Two allowed refs: the tag pattern `v*` and the branch `prerelease/alpha`. No other branch is allowed.
-- Required reviewer: the owner (`alanbsmith`), with "Allow administrators to bypass" left on and `prevent_self_review` off, so a solo owner can approve their own release. To make approval strict for administrators too, clear **Allow administrators to bypass configured protection rules** in the environment's settings. The REST `PUT` has no field for it.
+- Two allowed refs: the tag pattern `v*` and the branch `prerelease/alpha`. No other branch is allowed. `main` isn't one of them: the Tag job runs in the [`release-tag` environment](#the-release-tag-environment), so the publish jobs and the tag token stay apart.
+- Required reviewer: the owner (`alanbsmith`).
 
 GitHub may refuse required reviewers and ref limits on a private repository, so make the repo public first. A refusal shows up as an error from the commands below.
 
-**In GitHub:** open Settings > Environments > New environment, and name it `release`. Tick **Required reviewers**, add the owner, leave **Prevent self-review** off, and save. Under **Deployment branches and tags**, choose **Selected branches and tags**, then Add deployment branch or tag rule, set the type to **Tag**, enter `v*` and save. Add the rule again with the type **Branch** and the name `prerelease/alpha`.
+**In GitHub:** open Settings > Environments > New environment, and name it `release`. Tick **Required reviewers**, add the owner, and save. Under **Deployment branches and tags**, choose **Selected branches and tags**, then Add deployment branch or tag rule, set the type to **Tag**, enter `v*` and save. Add the rule again with the type **Branch** and the name `prerelease/alpha`.
 
 **With the GitHub CLI:** run these in a signed-in `gh`, from any directory. They work in bash and fish. The user id `4818182` is the owner's; `gh api users/alanbsmith --jq .id` shows it.
 
 ```bash
-echo '{"deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}, "prevent_self_review": false, "reviewers": [{"type": "User", "id": 4818182}]}' | gh api --method PUT repos/alanbsmith/repo-cortex/environments/release --input -
+echo '{"deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}, "reviewers": [{"type": "User", "id": 4818182}]}' | gh api --method PUT repos/alanbsmith/repo-cortex/environments/release --input -
 gh api --method POST repos/alanbsmith/repo-cortex/environments/release/deployment-branch-policies -f name='v*' -f type=tag
 gh api --method POST repos/alanbsmith/repo-cortex/environments/release/deployment-branch-policies -f name='prerelease/alpha' -f type=branch
 ```
@@ -441,6 +464,34 @@ gh api repos/alanbsmith/repo-cortex/environments/release/deployment-branch-polic
 gh api repos/alanbsmith/repo-cortex/environments/release --jq '.protection_rules'
 ```
 
-The second command lists the `required_reviewers` rule with the owner and `prevent_self_review: false`, and a `branch_policy` rule.
+The second command lists the `required_reviewers` rule with the owner and a `branch_policy` rule.
 
 If the first command lists any ref other than these two, delete it in Settings > Environments > release, and run the command again. Do this before configuring npm trust.
+
+### The `release-tag` environment
+
+The Tag job creates the release tag with `RELEASE_TOKEN`. The job runs in its own environment, `release-tag`, apart from `release`, so the jobs that publish can't read the token and the job that holds it can't publish. A tag made with the default `GITHUB_TOKEN` starts no workflow, so the tag-push run wouldn't start. [Decision 0020](cortex/decisions/0020-create-release-tags-from-a-workflow-run.md) has the reasons.
+
+- **Allowed refs:** the `main` branch only. A run from any other branch can't use the environment or read the secret, whatever its workflow file says. A run with a version also has to run from `main`.
+- **Approval:** the owner (`alanbsmith`) must approve the Tag job. The approval is what guards who can tag.
+- **Secret:** `RELEASE_TOKEN`, a secret of this environment, not of the repository.
+- **Expiry:** the token expires. When it does, the Tag job fails with an authentication error, or with the message that names the secret when it is empty; make a new token and set the secret again.
+
+Set it up before the first run with a version. GitHub creates a missing environment with no protection when a workflow first names it.
+
+1. Create the environment, with the owner as reviewer and `main` as its only allowed ref. In GitHub, open Settings > Environments > New environment, name it `release-tag`, tick **Required reviewers**, add the owner and save. Under **Deployment branches and tags**, choose **Selected branches and tags**, then Add deployment branch or tag rule, set the type to **Branch**, enter `main` and save. Or, from a terminal:
+
+   ```bash
+   echo '{"deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}, "reviewers": [{"type": "User", "id": 4818182}]}' | gh api --method PUT repos/alanbsmith/repo-cortex/environments/release-tag --input -
+   gh api --method POST repos/alanbsmith/repo-cortex/environments/release-tag/deployment-branch-policies -f name='main' -f type=branch
+   ```
+
+2. In GitHub, create a fine-grained personal access token (Settings > Developer settings > Personal access tokens > Fine-grained tokens) for this repository only, with **Contents** set to read and write and nothing else.
+3. Save it as a secret of the environment, in Settings > Environments > release-tag > Add environment secret, named `RELEASE_TOKEN`. Or, from a terminal, run `gh secret set RELEASE_TOKEN --env release-tag --repo alanbsmith/repo-cortex`.
+
+Check the result, which only reads. The first command should print exactly one line, `branch	main`. The second lists the `required_reviewers` rule with the owner:
+
+```bash
+gh api repos/alanbsmith/repo-cortex/environments/release-tag/deployment-branch-policies --paginate --jq '.branch_policies[] | "\(.type)\t\(.name)"'
+gh api repos/alanbsmith/repo-cortex/environments/release-tag --jq '.protection_rules'
+```
