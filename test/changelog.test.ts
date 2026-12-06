@@ -245,6 +245,31 @@ describe("mergedPrs", () => {
     expect(out.map((p) => p.number).toSorted()).toEqual([1, 2]);
   });
 
+  it("drops the release PR from its throwaway branch, and keeps other merge/ branches and forks", () => {
+    const out = mergedPrs("v1", "HEAD", {
+      commits: () => ["a", "b"],
+      pullsOf: (sha) =>
+        ({
+          a: [
+            api(1, "topic/1", "prerelease/alpha"),
+            api(10, "merge/prerelease-alpha-into-main-abc1234", "main"),
+            api(11, "merge/prerelease-alpha-into-main", "main"),
+          ],
+          b: [
+            api(12, "merge/fix", "main"),
+            api(
+              13,
+              "merge/prerelease-alpha-into-main",
+              "main",
+              true,
+              "someone/widget",
+            ),
+          ],
+        })[sha] ?? [],
+    });
+    expect(out.map((p) => p.number).toSorted()).toEqual([1, 10, 12, 13]);
+  });
+
   it("keeps a fork's PR even when its head branch is named like an upstream base", () => {
     const out = mergedPrs("v1", "HEAD", {
       commits: () => ["a"],
