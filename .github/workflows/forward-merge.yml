@@ -91,29 +91,35 @@ jobs:
           remote_git fetch --no-tags "$remote" +refs/heads/main:refs/remotes/origin/main '+refs/tags/*:refs/tags/*'
           main_sha="$(git rev-parse refs/remotes/origin/main)"
 
-          if git merge-base --is-ancestor "$main_sha" HEAD; then
-            echo "prerelease/alpha already has ${main_sha}."
-            exit 0
-          fi
-
           # After prerelease/alpha is merged into main (a stable release), main is alpha's tip plus a merge commit.
           # If main has gained nothing else, merging it back would add a commit with the same files, and that
           # commit would publish an alpha identical to the last one. So when alpha is an ancestor of main and the
           # two trees match, there is nothing to merge. The exception is a new stable tag: alpha numbers its
           # versions from the newest stable tag it can reach, so alpha has to reach every stable tag that main
-          # does, even if that takes a merge with no changes.
-          if git merge-base --is-ancestor HEAD "$main_sha" && git diff --quiet HEAD "$main_sha"; then
-            missing=""
-            for tag in $(git tag --list 'v[0-9]*' --merged "$main_sha" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' || true); do
-              if ! git merge-base --is-ancestor "refs/tags/$tag" HEAD; then
-                missing="${missing} ${tag}"
-              fi
-            done
-            if [ -z "$missing" ]; then
-              echo "main (${main_sha}) has the same files as prerelease/alpha; nothing to merge."
-              exit 0
+          # does, even if that takes a merge with no changes. This runs on the checkout and again after every
+          # refresh below, and succeeds when there is nothing to merge into HEAD from $main_sha.
+          nothing_to_merge() {
+            local missing=""
+            if git merge-base --is-ancestor "$main_sha" HEAD; then
+              echo "prerelease/alpha already has ${main_sha}."
+              return 0
             fi
-            echo "main has the same files, but prerelease/alpha can't reach${missing}; merging so it can."
+            if git merge-base --is-ancestor HEAD "$main_sha" && git diff --quiet HEAD "$main_sha"; then
+              for tag in $(git tag --list 'v[0-9]*' --merged "$main_sha" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' || true); do
+                if ! git merge-base --is-ancestor "refs/tags/$tag" HEAD; then
+                  missing="${missing} ${tag}"
+                fi
+              done
+              if [ -z "$missing" ]; then
+                echo "main (${main_sha}) has the same files as prerelease/alpha; nothing to merge."
+                return 0
+              fi
+              echo "main has the same files, but prerelease/alpha can't reach${missing}; merging so it can."
+            fi
+            return 1
+          }
+          if nothing_to_merge; then
+            exit 0
           fi
 
           # prerelease/alpha can move between the checkout and the push, for example when a pull request merges
@@ -158,8 +164,7 @@ jobs:
             # the one the last attempt merged.
             remote_git fetch --no-tags "$remote" +refs/heads/main:refs/remotes/origin/main '+refs/tags/*:refs/tags/*'
             main_sha="$(git rev-parse refs/remotes/origin/main)"
-            if git merge-base --is-ancestor "$main_sha" HEAD; then
-              echo "prerelease/alpha already has ${main_sha}."
+            if nothing_to_merge; then
               exit 0
             fi
           done
