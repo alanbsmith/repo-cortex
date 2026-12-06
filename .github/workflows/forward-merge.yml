@@ -3,7 +3,7 @@
 # resolve. CONTRIBUTING.md's "Alpha releases" section has the setup and how to resolve that pull request.
 #
 # It needs a secret, FORWARD_MERGE_TOKEN: a fine-grained personal access token with contents, pull requests and
-# workflows write access, whose owner may bypass the pull-request ruleset on prerelease/alpha. A push made with the
+# workflows write access. A push made with the
 # default GITHUB_TOKEN starts no other workflow, so that push would get no CI and no alpha. The secret belongs to the
 # `forward-merge` environment, which only `main` may deploy to, so a workflow run from any other branch can't read it.
 name: Forward merge
@@ -149,7 +149,7 @@ jobs:
             git reset --hard -q "$base"
             remote_git fetch --no-tags "$remote" +refs/heads/prerelease/alpha:refs/remotes/origin/prerelease/alpha
             if [ "$(git rev-parse refs/remotes/origin/prerelease/alpha)" = "$base" ]; then
-              echo "::error::The push was rejected, but prerelease/alpha hasn't moved. Check the push error above: a branch rule, or a token without bypass or workflows write access."
+              echo "::error::The push was rejected, but prerelease/alpha hasn't moved. Check the push error above: a branch rule, or a token that can't push to the branch."
               exit 1
             fi
             echo "prerelease/alpha moved (attempt ${attempt}); merging again."

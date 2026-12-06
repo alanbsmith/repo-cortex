@@ -272,8 +272,8 @@ jobs:
 
   # Creates the annotated tag for a run with a version, on the commit Verify checked. The tag starts the `v*`
   # tag-push run, which publishes. This is the only job that reads RELEASE_TOKEN: it has no checkout and runs no
-  # repository code. The token is the owner's, so its push starts that run (a `GITHUB_TOKEN` push wouldn't) and the
-  # owner's admin role bypasses the `v*` tag ruleset. The environment's approval is the guard on who can tag.
+  # repository code. The token is the owner's, so its push starts that run (a `GITHUB_TOKEN` push wouldn't). The
+  # environment's approval is the guard on who can tag.
   tag:
     name: Tag the release
     needs: verify

@@ -162,7 +162,7 @@ For rulesets, the owner sets these up in GitHub ([issue #2](https://github.com/a
 
 - `main` takes changes only through a pull request that passes all the [checks above](#checks-that-run-on-every-pr). It can't be force-pushed or deleted. The `PR description` check isn't on the live ruleset yet: the owner adds it once it has run, because GitHub offers a check to require only after it has reported on some commit.
 - Version tags (`v*`) are restricted to the owner.
-- `prerelease/alpha` takes changes through a pull request that passes the same checks as `main`, and can't be force-pushed or deleted. The forward-merge token may bypass its ruleset. See [Keeping `prerelease/alpha` up to date](#keeping-prerelease-alpha-up-to-date).
+- `prerelease/alpha` takes changes through a pull request that passes the same checks as `main`, and can't be force-pushed or deleted. See [Keeping `prerelease/alpha` up to date](#keeping-prerelease-alpha-up-to-date).
 
 If you rename a CI job, tell the owner. A required check with the old name blocks every merge.
 
@@ -259,7 +259,7 @@ Never rewrite the branch (no force push, no history rewrite). A rewrite changes 
 
 To try the workflow without publishing, run it by hand on the branch with `dry-run` on. A real run by hand is allowed from a `v*` tag or the `prerelease/alpha` branch only. A push to any other branch doesn't start the workflow.
 
-To make a stable release from the branch, merge it into `main` with a merge commit, not a squash, so `main` keeps the branch's history. The pull request comes from a throwaway branch at the same commit, `merge/prerelease-alpha-into-main`, never from `prerelease/alpha` itself. GitHub deletes a pull request's head branch when it merges, and the owner's bypass of the ruleset lets that deletion through.
+To make a stable release from the branch, merge it into `main` with a merge commit, not a squash, so `main` keeps the branch's history. The pull request comes from a throwaway branch at the same commit, `merge/prerelease-alpha-into-main`, never from `prerelease/alpha` itself. GitHub deletes a pull request's head branch when it merges, and `prerelease/alpha` must never be deleted.
 
 In GitHub, open Actions > Release from alpha > Run workflow, and choose `main`. [release-from-alpha.yml](.github/workflows/release-from-alpha.yml) runs in the `forward-merge` environment with its token, so the pull request's checks run. It does nothing if a release pull request is already open or `prerelease/alpha` has no changes `main` lacks. Otherwise it creates the branch at the commit `prerelease/alpha` is on now and opens the pull request into `main`. It fails if the branch already exists without an open pull request, so a second run can't move the head of one that's open. A branch left from an earlier run, because its pull request was closed without merging, stops the next run at that step. If no open pull request uses it, delete it in GitHub and run the workflow again. The workflow is the same in the other kits, so a change to it goes to all three.
 
@@ -319,7 +319,7 @@ The owner does this once, in this order. The workflow can't run before steps 1 a
 
    GitHub creates a missing environment with no limits the first time a workflow names it, so do this before the workflow can run. If the check lists any other ref, delete it in Settings > Environments > forward-merge.
 
-2. **Create the token and the secret.** The workflow's pushes must start other workflows, so the default `GITHUB_TOKEN` can't be used: its pushes start no CI and no alpha. Create a fine-grained personal access token (Settings > Developer settings > Personal access tokens > Fine-grained tokens) for this repository only, with **Contents**, **Pull requests** and **Workflows** each set to read and write. **Workflows** is needed because a push that changes anything under `.github/workflows/` is rejected without it. A GitHub App installation token isn't an option: it expires after an hour, and a stored secret can't renew it. A fine-grained token expires too, at the date you choose (GitHub allows up to a year), so put the date in a calendar. After it expires, runs fail at the first authenticated fetch or push, because the checkout uses the read-only token. Make a new token and set the secret again. Save it as a secret of the environment, not of the repository, in Settings > Environments > forward-merge > Add environment secret, named `FORWARD_MERGE_TOKEN`, or run `gh secret set FORWARD_MERGE_TOKEN --env forward-merge --repo alanbsmith/repo-cortex`. The run fails with a message that names the secret when it is empty. The token acts as its owner, so the owner's repository admin role is the actor that needs the bypass in step 4.
+2. **Create the token and the secret.** The workflow's pushes must start other workflows, so the default `GITHUB_TOKEN` can't be used: its pushes start no CI and no alpha. Create a fine-grained personal access token (Settings > Developer settings > Personal access tokens > Fine-grained tokens) for this repository only, with **Contents**, **Pull requests** and **Workflows** each set to read and write. **Workflows** is needed because a push that changes anything under `.github/workflows/` is rejected without it. A GitHub App installation token isn't an option: it expires after an hour, and a stored secret can't renew it. A fine-grained token expires. When it does, runs fail at the first authenticated fetch or push, because the checkout uses the read-only token; make a new token and set the secret again. Save it as a secret of the environment, not of the repository, in Settings > Environments > forward-merge > Add environment secret, named `FORWARD_MERGE_TOKEN`, or run `gh secret set FORWARD_MERGE_TOKEN --env forward-merge --repo alanbsmith/repo-cortex`. The run fails with a message that names the secret when it is empty. The token acts as its owner, and step 4 says which actor the ruleset needs for it.
 3. **Allow the branch in the `release` environment**, as [The `release` environment](#the-release-environment) says. The first push to `prerelease/alpha` starts the Release workflow, so the branch must be allowed first.
 4. **Create the [ruleset](#the-ruleset)** below, with the owner.
 5. **Create the branch from `main`:** `git push origin origin/main:refs/heads/prerelease/alpha`, or run `gh api --method POST repos/alanbsmith/repo-cortex/git/refs -f ref=refs/heads/prerelease/alpha -f sha="$(git rev-parse origin/main)"`. Its first push starts the Release workflow, which then waits for the owner's approval in the `release` environment. Don't create the branch before `v0.1.0` is published, or that run fails in Verify.
@@ -328,7 +328,7 @@ Check that merge commits are allowed in Settings > General > Pull Requests. They
 
 #### The ruleset
 
-One ruleset protects the branch. Its bypass covers every rule in it, so the token, and the owner, could still force-push or delete the branch. Don't: an alpha's number is a commit count, so rewriting the branch makes a later alpha reuse a number, and npm refuses to publish a version twice. The Release run then fails until the count passes the last published number.
+One ruleset protects the branch. Never rewrite or delete the branch: an alpha's number is a commit count, so rewriting the branch makes a later alpha reuse a number, and npm refuses to publish a version twice. The Release run then fails until the count passes the last published number.
 
 In Settings > Rules > Rulesets > New ruleset > New branch ruleset: name it `prerelease/alpha`, set Enforcement status to **Active**, and under Target branches choose Add target > Include by pattern and enter `prerelease/alpha`. Add the token's actor to the **Bypass list**, with **Always** allow (the Repository admin role, since the token acts as the owner from [step 2](#setup)). Tick **Restrict deletions**, **Block force pushes** and **Require a pull request before merging** with 0 required approvals and only **Merge** as the allowed merge method (merge commits keep a milestone's history intact), then **Require status checks to pass** with **Require branches to be up to date before merging** off, and add the same checks as `main` will have (from GitHub Actions): Typecheck, Lint, Test, Docs, Node 24 runtime, Workflow security, Commit messages, PR title and PR description. Or run the command below. Repository role 5 is Repository admin, and `integration_id` 15368 is GitHub Actions.
 
@@ -428,24 +428,24 @@ Three environments hold what the release workflows need, so each secret and each
 | `release-tag`   | `main`                        | `RELEASE_TOKEN`           | Tag the release                      | [The `release-tag` environment](#the-release-tag-environment) |
 | `forward-merge` | `main`                        | `FORWARD_MERGE_TOKEN`     | Forward merge and Release from alpha | [Keeping `prerelease/alpha` up to date](#setup)               |
 
-The owner is the required reviewer of `release` and `release-tag`, with `prevent_self_review` off. `forward-merge` has no required reviewer, on purpose: the forward merge runs on every push to `main`, and Release from alpha uses the same environment, so both stay automatic.
+The owner is the required reviewer of `release` and `release-tag`. `forward-merge` has no required reviewer, on purpose: the forward merge runs on every push to `main`, and Release from alpha uses the same environment, so both stay automatic.
 
 ### The `release` environment
 
 The Publish job names `environment: release`, and this environment is the real guard on publishing. npm's trusted publisher checks the repository, the workflow file and the environment name, but not the branch or tag. Without a limit on the environment, anyone who can push a branch could edit `release.yml` there, run it, and publish with valid provenance. So the environment does two things:
 
 - It allows only version tags (`v*`) and the `prerelease/alpha` branch, so a workflow run from any other branch can't use it. The `v*` tag ruleset (see [Repository settings](#repository-settings)) then limits who can create a release tag.
-- It requires the owner to approve a run before the Publish job starts. This stops anyone who isn't an administrator of the repo. An administrator (today only the owner) can bypass the review and start the job without approval, because the setup below leaves bypass on.
+- It requires the owner to approve a run before the Publish job starts.
 
 GitHub creates a missing environment with no protection the first time a workflow names it, so set this up before the dry run and the first tag. The setup is:
 
 - Deployment branches and tags: **Selected branches and tags**, which the API calls `deployment_branch_policy` `{"protected_branches": false, "custom_branch_policies": true}`.
 - Two allowed refs: the tag pattern `v*` and the branch `prerelease/alpha`. No other branch is allowed. `main` isn't one of them: the Tag job runs in the [`release-tag` environment](#the-release-tag-environment), so the publish jobs and the tag token stay apart.
-- Required reviewer: the owner (`alanbsmith`), with "Allow administrators to bypass" left on and `prevent_self_review` off, so a solo owner can approve their own release. To make approval strict for administrators too, clear **Allow administrators to bypass configured protection rules** in the environment's settings. The REST `PUT` has no field for it.
+- Required reviewer: the owner (`alanbsmith`).
 
 GitHub may refuse required reviewers and ref limits on a private repository, so make the repo public first. A refusal shows up as an error from the commands below.
 
-**In GitHub:** open Settings > Environments > New environment, and name it `release`. Tick **Required reviewers**, add the owner, leave **Prevent self-review** off, and save. Under **Deployment branches and tags**, choose **Selected branches and tags**, then Add deployment branch or tag rule, set the type to **Tag**, enter `v*` and save. Add the rule again with the type **Branch** and the name `prerelease/alpha`.
+**In GitHub:** open Settings > Environments > New environment, and name it `release`. Tick **Required reviewers**, add the owner, and save. Under **Deployment branches and tags**, choose **Selected branches and tags**, then Add deployment branch or tag rule, set the type to **Tag**, enter `v*` and save. Add the rule again with the type **Branch** and the name `prerelease/alpha`.
 
 **With the GitHub CLI:** run these in a signed-in `gh`, from any directory. They work in bash and fish. The user id `4818182` is the owner's; `gh api users/alanbsmith --jq .id` shows it.
 
@@ -464,7 +464,7 @@ gh api repos/alanbsmith/repo-cortex/environments/release/deployment-branch-polic
 gh api repos/alanbsmith/repo-cortex/environments/release --jq '.protection_rules'
 ```
 
-The second command lists the `required_reviewers` rule with the owner and `prevent_self_review: false`, and a `branch_policy` rule.
+The second command lists the `required_reviewers` rule with the owner and a `branch_policy` rule.
 
 If the first command lists any ref other than these two, delete it in Settings > Environments > release, and run the command again. Do this before configuring npm trust.
 
@@ -473,20 +473,20 @@ If the first command lists any ref other than these two, delete it in Settings >
 The Tag job creates the release tag with `RELEASE_TOKEN`. The job runs in its own environment, `release-tag`, apart from `release`, so the jobs that publish can't read the token and the job that holds it can't publish. A tag made with the default `GITHUB_TOKEN` starts no workflow, so the tag-push run wouldn't start. [Decision 0020](cortex/decisions/0020-create-release-tags-from-a-workflow-with-the-owners-token.md) has the reasons.
 
 - **Allowed refs:** the `main` branch only. A run from any other branch can't use the environment or read the secret, whatever its workflow file says. A run with a version also has to run from `main`.
-- **Approval:** the owner (`alanbsmith`) must approve the Tag job. As in `release`, an administrator can bypass the review unless that setting is cleared, and `prevent_self_review` is off. The approval is what guards who can tag.
+- **Approval:** the owner (`alanbsmith`) must approve the Tag job. The approval is what guards who can tag.
 - **Secret:** `RELEASE_TOKEN`, a secret of this environment, not of the repository.
-- **Expiry:** the token expires on 2027-12-06. Put the date in a calendar. After it expires, the Tag job fails with an authentication error, or with the message that names the secret when it is empty. Make a new token, set the secret again and update the date here.
+- **Expiry:** the token expires. When it does, the Tag job fails with an authentication error, or with the message that names the secret when it is empty; make a new token and set the secret again.
 
 Set it up before the first run with a version. GitHub creates a missing environment with no protection when a workflow first names it.
 
-1. Create the environment, with the owner as reviewer and `main` as its only allowed ref. In GitHub, open Settings > Environments > New environment, name it `release-tag`, tick **Required reviewers**, add the owner, leave **Prevent self-review** off and save. Under **Deployment branches and tags**, choose **Selected branches and tags**, then Add deployment branch or tag rule, set the type to **Branch**, enter `main` and save. Or, from a terminal:
+1. Create the environment, with the owner as reviewer and `main` as its only allowed ref. In GitHub, open Settings > Environments > New environment, name it `release-tag`, tick **Required reviewers**, add the owner and save. Under **Deployment branches and tags**, choose **Selected branches and tags**, then Add deployment branch or tag rule, set the type to **Branch**, enter `main` and save. Or, from a terminal:
 
    ```bash
    echo '{"deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}, "prevent_self_review": false, "reviewers": [{"type": "User", "id": 4818182}]}' | gh api --method PUT repos/alanbsmith/repo-cortex/environments/release-tag --input -
    gh api --method POST repos/alanbsmith/repo-cortex/environments/release-tag/deployment-branch-policies -f name='main' -f type=branch
    ```
 
-2. In GitHub, create a fine-grained personal access token (Settings > Developer settings > Personal access tokens > Fine-grained tokens) for this repository only, with **Contents** set to read and write and nothing else. The token acts as its owner, whose admin role already bypasses the `v*` tag ruleset, so the ruleset needs no change.
+2. In GitHub, create a fine-grained personal access token (Settings > Developer settings > Personal access tokens > Fine-grained tokens) for this repository only, with **Contents** set to read and write and nothing else. The token acts as its owner.
 3. Save it as a secret of the environment, in Settings > Environments > release-tag > Add environment secret, named `RELEASE_TOKEN`. Or, from a terminal, run `gh secret set RELEASE_TOKEN --env release-tag --repo alanbsmith/repo-cortex`.
 
 Check the result, which only reads. The first command should print exactly one line, `branch	main`. The second lists the `required_reviewers` rule with the owner:
